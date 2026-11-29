@@ -109,8 +109,8 @@ export const SubscriptionBadge: React.FC<{
       <span
         onClick={onClick}
         className={`inline-flex items-center gap-1.5 ${
-          compact ? "px-2 py-1 text-[11px]" : "px-3 py-1 text-xs"
-        } rounded-full font-mono font-bold bg-muted text-muted-foreground border border-border/80 ${
+          compact ? "px-2 py-1 text-[11px]" : "px-3 py-1.5 text-xs"
+        } rounded-md font-mono font-bold bg-muted text-muted-foreground border border-border/80 ${
           onClick ? "cursor-pointer hover:bg-muted/80" : ""
         } ${className}`}
       >
@@ -126,7 +126,7 @@ export const SubscriptionBadge: React.FC<{
       type="button"
       className={`inline-flex items-center ${
         compact ? "gap-1.5 px-2.5 py-1 text-[11px]" : "gap-2 px-3 py-1.5 text-xs"
-      } rounded-full font-mono font-bold tracking-wide transition-all duration-200 border ${
+      } rounded-md font-mono font-bold tracking-wide transition-all duration-200 border ${
         isCancelled
           ? "bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border-amber-500/30"
           : "bg-primary/10 hover:bg-primary/20 text-primary border-primary/30 shadow-[0_0_12px_rgba(var(--primary),0.15)]"

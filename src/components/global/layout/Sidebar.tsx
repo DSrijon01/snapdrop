@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useWallet } from "@solana/wallet-adapter-react";
-import { LineChart, Newspaper, Zap, Terminal, PiggyBank, Activity, Menu, X, Rocket, Search, ShieldCheck, Sparkles } from "lucide-react";
+import { LineChart, Newspaper, Zap, Terminal, PiggyBank, Activity, Menu, X, Rocket, Search, ShieldCheck } from "lucide-react";
 import { UserAvatar } from "@/components/global/layout/UserAvatar";
 import { useSubscription } from "@/context/SubscriptionContext";
 
@@ -80,9 +80,8 @@ export function Sidebar() {
                 </div>
 
                 {isSubscribed && (
-                  <span className="md:opacity-0 md:w-0 md:group-hover:opacity-100 md:group-hover:w-auto overflow-hidden transition-all duration-300 px-1.5 py-0.5 rounded-full bg-primary/20 text-primary text-[9px] font-mono font-bold tracking-wider uppercase border border-primary/30 flex items-center gap-0.5 shrink-0 ml-1">
-                    <Sparkles className="w-2.5 h-2.5" />
-                    <span>PRO</span>
+                  <span className="md:opacity-0 md:w-0 md:group-hover:opacity-100 md:group-hover:w-auto overflow-hidden transition-all duration-300 px-2 py-0.5 rounded-md bg-primary text-primary-foreground text-[9px] font-mono font-black tracking-wider uppercase shadow-sm shrink-0 ml-1">
+                    PRO
                   </span>
                 )}
               </Link>
