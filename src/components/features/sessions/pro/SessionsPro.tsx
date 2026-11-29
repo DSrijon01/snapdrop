@@ -32,6 +32,7 @@ import { SyncFeedSidebar } from "./SyncFeedSidebar";
 import { SyncFeedComposerModal } from "./SyncFeedComposerModal";
 import toast from "react-hot-toast";
 import { ProStatusBar } from "@/components/global/subscription/SubscriptionCountdown";
+import { SSLoader } from "@/components/global/theme-logo/SSLoader";
 
 // Mock live sessions data for network metrics tab
 const MOCK_PRO_SESSIONS_DATA = [
@@ -222,9 +223,8 @@ export function SessionsPro() {
 
   if (!isMounted || loading) {
     return (
-      <div className="flex h-screen w-full bg-background items-center justify-center text-muted-foreground animate-pulse font-mono uppercase tracking-widest text-xs gap-2">
-        <RefreshCw className="animate-spin text-primary" size={18} />
-        <span>Loading Sync Feed Pro Environment...</span>
+      <div className="flex min-h-[65dvh] h-full w-full bg-background items-center justify-center">
+        <SSLoader mode="auto" size={110} label />
       </div>
     );
   }

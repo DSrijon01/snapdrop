@@ -16,6 +16,7 @@ import Link from "next/link";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import toast from "react-hot-toast";
 import { ProStatusBar } from "@/components/global/subscription/SubscriptionCountdown";
+import { SSLoader } from "@/components/global/theme-logo/SSLoader";
 import { NewsEventVisualizer, STORYLINE_PRESETS } from "./NewsEventVisualizer";
 import { mockHeadlines, mockCryptoNews, mockGlobalNews, NewsArticle } from "@/lib/newsApi";
 
@@ -70,8 +71,8 @@ export function MarketNewsPro() {
 
   if (!isMounted || loading) {
     return (
-      <div className="flex h-screen w-full bg-white items-center justify-center text-slate-500 animate-pulse font-mono uppercase tracking-widest text-xs">
-        Initializing Market News Pro Environment...
+      <div className="flex min-h-[65dvh] h-full w-full bg-background items-center justify-center">
+        <SSLoader mode="auto" size={110} label />
       </div>
     );
   }

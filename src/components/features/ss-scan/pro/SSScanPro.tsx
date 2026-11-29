@@ -10,6 +10,7 @@ import {
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { ProStatusBar } from "@/components/global/subscription/SubscriptionCountdown";
+import { SSLoader } from "@/components/global/theme-logo/SSLoader";
 
 // Data Models
 interface TraceNode {
@@ -342,8 +343,8 @@ export function SSScanPro() {
 
   if (!isMounted || loading) {
     return (
-      <div className="flex h-screen w-full bg-background items-center justify-center text-muted-foreground animate-pulse font-mono uppercase tracking-widest text-xs">
-        Loading Pro Environment...
+      <div className="flex min-h-[65dvh] h-full w-full bg-background items-center justify-center">
+        <SSLoader mode="auto" size={110} label />
       </div>
     );
   }

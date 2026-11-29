@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { Logo } from "@/components/global/theme-logo/Logo";
+import { SSLoader } from "@/components/global/theme-logo/SSLoader";
 import { AssetPill, TokenData } from "./AssetPill";
 import { Sparkline } from "./Sparkline";
 import { AllocationDoughnut, DoughnutItem } from "./AllocationDoughnut";
@@ -540,8 +541,8 @@ export function MarketDataPro() {
 
   if (!isMounted || subLoading) {
     return (
-      <div className="flex h-full w-full bg-background items-center justify-center text-muted-foreground animate-pulse font-mono uppercase tracking-widest text-xs">
-        Initializing Market Data Pro...
+      <div className="flex h-full min-h-[65dvh] w-full bg-background items-center justify-center">
+        <SSLoader mode="auto" size={110} label />
       </div>
     );
   }

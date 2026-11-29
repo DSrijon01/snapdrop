@@ -7,6 +7,7 @@ import { ArrowLeft, ShieldAlert, Sparkles, Zap, CheckCircle2 } from "lucide-reac
 import Link from "next/link";
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { ProStatusBar } from "@/components/global/subscription/SubscriptionCountdown";
+import { SSLoader } from "@/components/global/theme-logo/SSLoader";
 
 // Mock premium pro data for prediction volume trends
 const MOCK_PRO_CHART_DATA = [
@@ -29,8 +30,8 @@ export function EPlaysPro() {
 
   if (!isMounted || loading) {
     return (
-      <div className="flex h-screen w-full bg-background items-center justify-center text-muted-foreground animate-pulse font-mono uppercase tracking-widest text-xs">
-        Loading Pro Environment...
+      <div className="flex min-h-[65dvh] h-full w-full bg-background items-center justify-center">
+        <SSLoader mode="auto" size={110} label />
       </div>
     );
   }

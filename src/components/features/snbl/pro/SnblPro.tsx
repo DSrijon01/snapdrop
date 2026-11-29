@@ -7,6 +7,7 @@ import { ArrowLeft, ShieldAlert, Sparkles, Zap, CheckCircle2, PiggyBank, Award, 
 import Link from "next/link";
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { ProStatusBar } from "@/components/global/subscription/SubscriptionCountdown";
+import { SSLoader } from "@/components/global/theme-logo/SSLoader";
 import { StakingDashboard } from "../StakingDashboard";
 import { LendingBorrowingDashboard } from "./bnl";
 import { StockLendingDashboard } from "./sbl";
@@ -38,8 +39,8 @@ export function SnblPro() {
 
   if (!isMounted || loading) {
     return (
-      <div className="flex h-screen w-full bg-background items-center justify-center text-muted-foreground animate-pulse font-mono uppercase tracking-widest text-xs">
-        Loading Pro Environment...
+      <div className="flex min-h-[65dvh] h-full w-full bg-background items-center justify-center">
+        <SSLoader mode="auto" size={110} label />
       </div>
     );
   }
