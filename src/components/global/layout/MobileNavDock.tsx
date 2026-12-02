@@ -245,11 +245,11 @@ export function MobileNavDock() {
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 30, stiffness: 350 }}
-              className="md:hidden fixed bottom-0 left-0 right-0 z-[60] bg-card border-t border-border rounded-t-3xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden safe-bottom"
+              className="md:hidden fixed bottom-0 left-0 right-0 z-[60] bg-card border-t border-border rounded-t-3xl max-h-[82dvh] flex flex-col shadow-2xl overflow-hidden safe-bottom"
             >
               {/* Drag Handle & Header */}
-              <div className="pt-3 pb-2 px-6 flex flex-col items-center border-b border-border/60 shrink-0">
-                <div className="w-12 h-1.5 rounded-full bg-muted-foreground/30 mb-3" />
+              <div className="pt-2.5 pb-2 px-5 flex flex-col items-center border-b border-border/60 shrink-0">
+                <div className="w-12 h-1.5 rounded-full bg-muted-foreground/30 mb-2.5" />
                 <div className="w-full flex items-center justify-between">
                   <h3 className="text-base font-black uppercase tracking-wider font-display text-foreground">
                     Street Sync Modules
@@ -264,7 +264,7 @@ export function MobileNavDock() {
               </div>
 
               {/* Scrollable Body */}
-              <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3.5">
                 {/* User Identity + Daily Login Streak & Level Progression Card */}
                 {publicKey && (
                   <MobileIdentityStreakCard

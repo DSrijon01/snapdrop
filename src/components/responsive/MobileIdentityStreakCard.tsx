@@ -42,7 +42,7 @@ export function MobileIdentityStreakCard({
       style={{
         boxShadow: `0 0 16px ${levelInfo.glowColor}1F`,
       }}
-      className="md:hidden p-3.5 rounded-2xl bg-secondary/45 border border-border/90 space-y-3 relative overflow-hidden"
+      className="md:hidden p-3 rounded-2xl bg-secondary/45 border border-border/90 space-y-2.5 relative overflow-hidden"
     >
       {/* Subtle ambient glow matching user's current level */}
       <div
