@@ -61,11 +61,29 @@ export function MobileNavDock() {
   const { hasAccess } = useSubscription();
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isCompactViewport, setIsCompactViewport] = useState(true);
   const [solPrice, setSolPrice] = useState<string>("---");
   const [balance, setBalance] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
 
   const isAdmin = publicKey?.toBase58() === "9CmjZcTQ8iovjbBKYgWyH6iEKFZpqAuyDpsmbQj5nRHu";
+
+  // Detect screen viewport height so compact screens (e.g. iPhone 17e) get static full-screen without scrolling,
+  // while taller screens keep the bottom-sheet layout.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const checkViewport = () => {
+      const vh = window.visualViewport?.height ?? window.innerHeight;
+      setIsCompactViewport(vh < 780);
+    };
+    checkViewport();
+    window.addEventListener("resize", checkViewport);
+    window.visualViewport?.addEventListener("resize", checkViewport);
+    return () => {
+      window.removeEventListener("resize", checkViewport);
+      window.visualViewport?.removeEventListener("resize", checkViewport);
+    };
+  }, []);
 
   // Auto-close menu on route change
   useEffect(() => {
@@ -239,17 +257,27 @@ export function MobileNavDock() {
               className="md:hidden fixed inset-0 bg-background/80 backdrop-blur-md z-[55]"
             />
 
-            {/* Bottom Sheet Drawer */}
+            {/* Bottom Sheet / Adaptive Full-Screen Drawer */}
             <motion.div
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 30, stiffness: 350 }}
-              className="md:hidden fixed bottom-0 left-0 right-0 z-[60] bg-card border-t border-border rounded-t-3xl max-h-[82dvh] flex flex-col shadow-2xl overflow-hidden safe-bottom"
+              className={`md:hidden fixed z-[60] bg-card flex flex-col shadow-2xl overflow-hidden safe-bottom ${
+                isCompactViewport
+                  ? "inset-0 h-[100dvh] rounded-none"
+                  : "bottom-0 left-0 right-0 border-t border-border rounded-t-3xl max-h-[88dvh]"
+              }`}
             >
               {/* Drag Handle & Header */}
-              <div className="pt-2.5 pb-2 px-5 flex flex-col items-center border-b border-border/60 shrink-0">
-                <div className="w-12 h-1.5 rounded-full bg-muted-foreground/30 mb-2.5" />
+              <div
+                className={`px-5 flex flex-col items-center border-b border-border/60 shrink-0 ${
+                  isCompactViewport ? "pt-3 pb-2.5" : "pt-2.5 pb-2"
+                }`}
+              >
+                {!isCompactViewport && (
+                  <div className="w-12 h-1.5 rounded-full bg-muted-foreground/30 mb-2.5" />
+                )}
                 <div className="w-full flex items-center justify-between">
                   <h3 className="text-base font-black uppercase tracking-wider font-display text-foreground">
                     Street Sync Modules
@@ -263,8 +291,14 @@ export function MobileNavDock() {
                 </div>
               </div>
 
-              {/* Scrollable Body */}
-              <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3.5">
+              {/* Body: Static fit on compact screens, scrollable on taller screens */}
+              <div
+                className={`flex-1 min-h-0 ${
+                  isCompactViewport
+                    ? "flex flex-col justify-between p-3 gap-2 overflow-y-auto"
+                    : "overflow-y-auto p-4 space-y-3.5"
+                }`}
+              >
                 {/* User Identity + Daily Login Streak & Level Progression Card */}
                 {publicKey && (
                   <MobileIdentityStreakCard
@@ -272,15 +306,20 @@ export function MobileNavDock() {
                     balance={balance}
                     copied={copied}
                     onCopyAddress={copyAddress}
+                    compact={isCompactViewport}
                   />
                 )}
 
                 {/* Modules Grid */}
                 <div>
-                  <h4 className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground mb-2 px-1">
+                  <h4
+                    className={`text-[10px] font-mono uppercase tracking-wider text-muted-foreground px-1 ${
+                      isCompactViewport ? "mb-1.5" : "mb-2"
+                    }`}
+                  >
                     Features &amp; Tools
                   </h4>
-                  <div className="grid grid-cols-1 gap-2">
+                  <div className={`grid grid-cols-1 ${isCompactViewport ? "gap-1.5" : "gap-2"}`}>
                     {SECONDARY_MODULES.map((item) => {
                       const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
                       const Icon = item.icon;
@@ -292,7 +331,9 @@ export function MobileNavDock() {
                           href={item.href}
                           prefetch={true}
                           onClick={() => setIsMenuOpen(false)}
-                          className={`group flex items-center justify-between p-3 rounded-xl border transition-all active:scale-[0.98] ${
+                          className={`group flex items-center justify-between rounded-xl border transition-all active:scale-[0.98] ${
+                            isCompactViewport ? "p-2.5" : "p-3"
+                          } ${
                             isActive
                               ? "bg-primary/10 dark:bg-primary/15 border-primary/40 dark:border-primary/50 text-primary font-bold shadow-sm"
                               : "bg-muted/30 dark:bg-secondary/35 hover:bg-muted/70 dark:hover:bg-secondary/65 border-border dark:border-border/80 text-foreground"
@@ -362,7 +403,11 @@ export function MobileNavDock() {
                 </div>
 
                 {/* Solana Live Status Strip */}
-                <div className="p-3 rounded-2xl bg-muted/40 border border-border flex items-center justify-between text-[11px] font-mono">
+                <div
+                  className={`rounded-2xl bg-muted/40 border border-border flex items-center justify-between text-[11px] font-mono shrink-0 ${
+                    isCompactViewport ? "p-2.5" : "p-3"
+                  }`}
+                >
                   <div className="flex items-center gap-2">
                     <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                     <span className="text-foreground font-bold">Solana Devnet</span>
@@ -382,7 +427,7 @@ export function MobileNavDock() {
                 </div>
 
                 {/* Socials & Legal */}
-                <div className="pt-2 flex flex-col gap-3">
+                <div className={`flex flex-col shrink-0 ${isCompactViewport ? "pt-0.5 gap-1.5" : "pt-2 gap-3"}`}>
                   <div className="flex items-center justify-center gap-6 text-muted-foreground">
                     <a
                       href="https://discord.gg/gTz6DDmFq"

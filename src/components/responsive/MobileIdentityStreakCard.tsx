@@ -11,6 +11,7 @@ interface MobileIdentityStreakCardProps {
   balance: number | null;
   copied: boolean;
   onCopyAddress: () => void;
+  compact?: boolean;
 }
 
 /**
@@ -22,6 +23,7 @@ export function MobileIdentityStreakCard({
   balance,
   copied,
   onCopyAddress,
+  compact = false,
 }: MobileIdentityStreakCardProps) {
   const { connection } = useConnection();
   const { publicKey, sendTransaction } = useWallet();
@@ -42,7 +44,9 @@ export function MobileIdentityStreakCard({
       style={{
         boxShadow: `0 0 16px ${levelInfo.glowColor}1F`,
       }}
-      className="md:hidden p-3 rounded-2xl bg-secondary/45 border border-border/90 space-y-2.5 relative overflow-hidden"
+      className={`md:hidden rounded-2xl bg-secondary/45 border border-border/90 relative overflow-hidden shrink-0 ${
+        compact ? "p-2.5 space-y-2" : "p-3 space-y-2.5"
+      }`}
     >
       {/* Subtle ambient glow matching user's current level */}
       <div
