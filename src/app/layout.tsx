@@ -136,6 +136,16 @@ export default function RootLayout({
                     } catch(err) {}
                   }
                 }, true);
+                window.addEventListener('pageshow', function(e) {
+                  if (e.persisted) {
+                    try {
+                      var loaded = getComputedStyle(document.documentElement).getPropertyValue('--street-sync-styles-loaded').trim();
+                      if (!loaded || loaded !== '1') {
+                        window.location.reload();
+                      }
+                    } catch(err) {}
+                  }
+                });
               })();
             `,
           }}

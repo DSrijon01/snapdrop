@@ -8,14 +8,16 @@ export function PWARegister() {
 
     // 1. Proactively purge legacy caches that may contain stale Next.js HTML documents
     if (typeof caches !== "undefined" && typeof caches.keys === "function") {
-      caches.keys().then((keys) => {
-        for (const key of keys) {
-          if (key !== "street-sync-cache-v4") {
-            console.log("[PWA] Purging outdated browser cache:", key);
-            caches.delete(key);
+      caches
+        .keys()
+        .then((keys) => {
+          for (const key of keys) {
+            if (key !== "street-sync-cache-v4") {
+              caches.delete(key);
+            }
           }
-        }
-      }).catch(() => {});
+        })
+        .catch(() => {});
     }
 
     // 2. Register Service Worker with automatic update checks
@@ -24,10 +26,7 @@ export function PWARegister() {
       navigator.serviceWorker
         .register(swUrl)
         .then((reg) => {
-          console.log("[PWA] Service Worker registered successfully:", reg.scope);
-          // Check for service worker updates on navigation
           reg.update().catch(() => {});
-          
           if (reg.waiting) {
             reg.waiting.postMessage({ type: "SKIP_WAITING" });
           }
@@ -37,7 +36,7 @@ export function PWARegister() {
         });
     }
 
-    // 3. Global error listeners to automatically recover from stale webpack chunks & hydration desyncs
+    // 3. Global error listeners to automatically recover from stale webpack chunks & evicted stylesheets
     const recoverFromChunkError = (rawMsg: string) => {
       const msg = (rawMsg || "").toLowerCase();
       if (
@@ -59,17 +58,48 @@ export function PWARegister() {
             sessionStorage.setItem(reloadKey, String(now));
           } catch {}
 
-          if (typeof caches !== "undefined" && typeof caches.keys === "function") {
-            caches.keys().then((names) => {
-              return Promise.all(names.map((n) => caches.delete(n)));
-            }).finally(() => {
-              window.location.reload();
-            });
-          } else {
+          const hardReload = () => {
+            // Bust any stale iOS WebKit memory/disk cache on reload
             window.location.reload();
+          };
+
+          if (typeof caches !== "undefined" && typeof caches.keys === "function") {
+            caches
+              .keys()
+              .then((names) => Promise.all(names.map((n) => caches.delete(n))))
+              .finally(hardReload);
+          } else {
+            hardReload();
           }
         }
       }
+    };
+
+    const verifyStylesAndRecover = () => {
+      try {
+        const isLoaded = getComputedStyle(document.documentElement)
+          .getPropertyValue("--street-sync-styles-loaded")
+          .trim();
+
+        const links = Array.from(
+          document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')
+        );
+        const hasBrokenStylesheet =
+          links.length > 0 &&
+          links.every((link) => {
+            try {
+              return !link.sheet || link.sheet.cssRules.length === 0;
+            } catch {
+              // Cross-origin stylesheet access throws SecurityError when loaded; treat as loaded
+              return false;
+            }
+          });
+
+        if (!isLoaded || isLoaded !== "1" || hasBrokenStylesheet) {
+          console.warn("[PWA] Missing or evicted stylesheets detected, recovering...");
+          recoverFromChunkError("broken site styles");
+        }
+      } catch {}
     };
 
     const handleWindowError = (event: ErrorEvent) => {
@@ -91,26 +121,40 @@ export function PWARegister() {
       }
     };
 
-    // 4. Stylesheet health check: Verify critical styles actually loaded within 2 seconds
-    const styleHealthCheck = setTimeout(() => {
-      try {
-        const isLoaded = getComputedStyle(document.documentElement).getPropertyValue("--street-sync-styles-loaded").trim();
-        if (!isLoaded || isLoaded !== "1") {
-          console.warn("[PWA] Broken site load detected! Styles not loaded after mount, recovering...");
-          recoverFromChunkError("broken site styles");
-        }
-      } catch {}
-    }, 2000);
+    // Check styles after initial mount AND whenever the user returns from idle / BFCache on iOS Chrome
+    const styleHealthCheck = setTimeout(verifyStylesAndRecover, 2000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        setTimeout(verifyStylesAndRecover, 150);
+      }
+    };
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        setTimeout(verifyStylesAndRecover, 100);
+      }
+    };
+
+    const handleFocus = () => {
+      setTimeout(verifyStylesAndRecover, 150);
+    };
 
     window.addEventListener("error", handleWindowError);
     window.addEventListener("error", handleCaptureResourceError, true);
     window.addEventListener("unhandledrejection", handleUnhandledRejection);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("pageshow", handlePageShow);
+    window.addEventListener("focus", handleFocus);
 
     return () => {
       clearTimeout(styleHealthCheck);
       window.removeEventListener("error", handleWindowError);
       window.removeEventListener("error", handleCaptureResourceError, true);
       window.removeEventListener("unhandledrejection", handleUnhandledRejection);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("pageshow", handlePageShow);
+      window.removeEventListener("focus", handleFocus);
     };
   }, []);
 
