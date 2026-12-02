@@ -257,27 +257,23 @@ export function MobileNavDock() {
               className="md:hidden fixed inset-0 bg-background/80 backdrop-blur-md z-[55]"
             />
 
-            {/* Bottom Sheet / Adaptive Full-Screen Drawer */}
+            {/* Bottom Sheet Card (popping from under, non-scrollable fit on iPhone 17e & similar) */}
             <motion.div
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 30, stiffness: 350 }}
-              className={`md:hidden fixed z-[60] bg-card flex flex-col shadow-2xl overflow-hidden safe-bottom ${
-                isCompactViewport
-                  ? "inset-0 h-[100dvh] rounded-none"
-                  : "bottom-0 left-0 right-0 border-t border-border rounded-t-3xl max-h-[88dvh]"
+              className={`md:hidden fixed bottom-0 left-0 right-0 z-[60] bg-card border-t border-border rounded-t-3xl flex flex-col shadow-2xl overflow-hidden safe-bottom ${
+                isCompactViewport ? "max-h-[95dvh]" : "max-h-[90dvh]"
               }`}
             >
               {/* Drag Handle & Header */}
               <div
                 className={`px-5 flex flex-col items-center border-b border-border/60 shrink-0 ${
-                  isCompactViewport ? "pt-3 pb-2.5" : "pt-2.5 pb-2"
+                  isCompactViewport ? "pt-2 pb-1.5" : "pt-3 pb-2"
                 }`}
               >
-                {!isCompactViewport && (
-                  <div className="w-12 h-1.5 rounded-full bg-muted-foreground/30 mb-2.5" />
-                )}
+                <div className="w-12 h-1.5 rounded-full bg-muted-foreground/30 mb-2" />
                 <div className="w-full flex items-center justify-between">
                   <h3 className="text-base font-black uppercase tracking-wider font-display text-foreground">
                     Street Sync Modules
@@ -291,12 +287,10 @@ export function MobileNavDock() {
                 </div>
               </div>
 
-              {/* Body: Static fit on compact screens, scrollable on taller screens */}
+              {/* Content Body: Fits statically without scroll on standard/compact iPhones */}
               <div
-                className={`flex-1 min-h-0 ${
-                  isCompactViewport
-                    ? "flex flex-col justify-between p-3 gap-2 overflow-y-auto"
-                    : "overflow-y-auto p-4 space-y-3.5"
+                className={`flex-1 min-h-0 overflow-y-auto scrollbar-hide ${
+                  isCompactViewport ? "p-3 space-y-2" : "p-4 space-y-3.5"
                 }`}
               >
                 {/* User Identity + Daily Login Streak & Level Progression Card */}
@@ -314,7 +308,7 @@ export function MobileNavDock() {
                 <div>
                   <h4
                     className={`text-[10px] font-mono uppercase tracking-wider text-muted-foreground px-1 ${
-                      isCompactViewport ? "mb-1.5" : "mb-2"
+                      isCompactViewport ? "mb-1" : "mb-2"
                     }`}
                   >
                     Features &amp; Tools
@@ -332,7 +326,7 @@ export function MobileNavDock() {
                           prefetch={true}
                           onClick={() => setIsMenuOpen(false)}
                           className={`group flex items-center justify-between rounded-xl border transition-all active:scale-[0.98] ${
-                            isCompactViewport ? "p-2.5" : "p-3"
+                            isCompactViewport ? "py-2 px-2.5" : "p-3"
                           } ${
                             isActive
                               ? "bg-primary/10 dark:bg-primary/15 border-primary/40 dark:border-primary/50 text-primary font-bold shadow-sm"
@@ -405,7 +399,7 @@ export function MobileNavDock() {
                 {/* Solana Live Status Strip */}
                 <div
                   className={`rounded-2xl bg-muted/40 border border-border flex items-center justify-between text-[11px] font-mono shrink-0 ${
-                    isCompactViewport ? "p-2.5" : "p-3"
+                    isCompactViewport ? "py-2 px-3" : "p-3"
                   }`}
                 >
                   <div className="flex items-center gap-2">
