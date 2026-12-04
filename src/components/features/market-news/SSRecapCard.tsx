@@ -124,8 +124,8 @@ export function SSRecapCard({
 
           {/* Big Impactful Title matching Ground News */}
           <div>
-            <h2 className="text-3xl sm:text-4xl font-display font-black tracking-tight text-foreground uppercase">
-              The Last 24
+            <h2 className="text-2xl sm:text-3xl font-display font-black tracking-tight text-foreground uppercase">
+              Street Sync 24
             </h2>
             <div className="w-full h-px bg-border/60 my-3" />
           </div>
