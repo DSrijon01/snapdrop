@@ -94,7 +94,8 @@ export const ClientWalletMultiButton = (props: any) => {
 
     // On mobile devices or standalone Android app without injected extension, show mobile-optimized modal
     if (isMobile || isStandaloneApp()) {
-      setShowInstallModal(true);
+      window.dispatchEvent(new CustomEvent("street_sync_close_all_modals"));
+      setTimeout(() => setShowInstallModal(true), 0);
       return;
     }
 
@@ -106,9 +107,11 @@ export const ClientWalletMultiButton = (props: any) => {
     );
 
     if (installedWallets.length === 0 && !hasInjected) {
-      setShowInstallModal(true);
+      window.dispatchEvent(new CustomEvent("street_sync_close_all_modals"));
+      setTimeout(() => setShowInstallModal(true), 0);
     } else {
-      setVisible(true);
+      window.dispatchEvent(new CustomEvent("street_sync_close_all_modals"));
+      setTimeout(() => setVisible(true), 0);
     }
   };
 

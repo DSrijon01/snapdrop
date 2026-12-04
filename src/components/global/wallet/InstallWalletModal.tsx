@@ -1,4 +1,5 @@
 import { FC, useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, RefreshCw, ExternalLink, ShieldCheck, CheckCircle2, ArrowRight, Smartphone, Sparkles, Zap } from "lucide-react";
 import { useWallet } from "@solana/wallet-adapter-react";
@@ -130,9 +131,9 @@ export const InstallWalletModal: FC<InstallWalletModalProps> = ({
     window.location.reload();
   };
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === "undefined") return null;
 
-  return (
+  return createPortal(
     <AnimatePresence>
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
         {/* Backdrop */}
@@ -436,6 +437,7 @@ export const InstallWalletModal: FC<InstallWalletModalProps> = ({
           )}
         </motion.div>
       </div>
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 };
