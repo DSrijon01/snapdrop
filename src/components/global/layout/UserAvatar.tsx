@@ -3,10 +3,12 @@
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { LAMPORTS_PER_SOL } from "@solana/web3.js";
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { useDailyStreak } from "@/lib/streak/useDailyStreak";
 
 export function UserAvatar() {
+  const router = useRouter();
   const { publicKey, connected, sendTransaction, wallet } = useWallet();
   const { connection } = useConnection();
   const [balance, setBalance] = useState<number | null>(null);
@@ -25,6 +27,7 @@ export function UserAvatar() {
     connection,
     publicKey,
     sendTransaction,
+    walletProvider: wallet?.adapter?.name,
     autoSyncOnLogin: connected && !isPhantomMobile && !isDemo,
   });
 
@@ -49,14 +52,27 @@ export function UserAvatar() {
 
   const seed = publicKey ? publicKey.toString() : "guest";
   const displayId = publicKey ? publicKey.toString().substring(0, 4).toUpperCase() : "GUEST";
+  const openLeaderboard = () => router.push("/leaderboard");
 
   return (
-    <div className="flex items-center gap-3 w-full min-w-0">
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={openLeaderboard}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openLeaderboard();
+        }
+      }}
+      title="Open Leaderboard"
+      className="flex items-center gap-3 w-full min-w-0 cursor-pointer group/avatar rounded-xl transition-opacity hover:opacity-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    >
       {/* Avatar Image Wrapper with subtle Level glow */}
-      <div className="relative group/avatar cursor-pointer shrink-0">
+      <div className="relative shrink-0">
         <img
           src={`https://api.dicebear.com/7.x/bottts/svg?seed=${seed}&backgroundColor=transparent`}
-          alt="User Avatar"
+          alt="User Avatar — Open Streak Leaderboard"
           style={{
             filter: `drop-shadow(0 0 12px ${levelInfo.glowColor}aa)`,
           }}

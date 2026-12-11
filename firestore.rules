@@ -1,0 +1,328 @@
+rules_version = '2';
+
+// ============================================================================
+// Assumed Data Model — Street Sync Wallet Activity & Leaderboard (Phase 1–4)
+// ============================================================================
+//
+// Firebase Project: streetsync-ss (Cloud Firestore Standard Edition, (default))
+// Auth Mode:
+//   - Phase 1: Firebase Anonymous Auth (request.auth != null, persistent per
+//     browser / Android WebView profile).
+//   - Phase 2/3 Upgrade Path: Sign-In With Solana (SIWS) Firebase Custom Tokens
+//     where request.auth.uid == walletAddress and sign_in_provider == 'custom'
+//     (supported automatically below with zero rules rewrite).
+//
+// Collection: /wallet_profiles/{walletAddress}
+// Document ID: Solana Base58 Ed25519 public key (32–44 chars, [1-9A-HJ-NP-Za-km-z])
+// Access:
+//   - get: Authenticated users for valid Solana Base58 wallet document IDs.
+//   - list: Authenticated users with mandatory limit (1..50) and no offset
+//           (prevents full-collection scrape / Spark Free Tier read exhaustion).
+//   - create: Authenticated owner creating their initial Day-1 profile.
+//   - update: Authenticated owner (or future SIWS-verified wallet owner) after
+//             a 15-minute server-enforced write cooldown.
+//   - delete: Never allowed from clients (false).
+//
+// Note on PII / Data Separation:
+//   This collection stores public leaderboard metadata only (no email, phone,
+//   real name, physical address, or secrets). Any future private user data
+//   MUST be stored in a separate owner-only collection.
+//
+// Fields (16 required fields; extraneous fields strictly rejected):
+//   - walletAddress:   string    (required, immutable, == docId, Base58 32..44)
+//   - displayName:     string    (required, trimmed 1..24 chars)
+//   - walletProvider:  string    (required, trimmed 1..32 chars, e.g. Phantom, Solflare, MWA)
+//   - platform:        string    (required, enum: 'web-desktop' | 'web-mobile' | 'android-app')
+//   - firstSeenAt:     timestamp (required, immutable, == request.time on create)
+//   - lastSeenAt:      timestamp (required, == request.time on create and update)
+//   - lastLoginDate:   string    (required, YYYY-MM-DD length 10, near UTC server date on create/new-day)
+//   - streak:          int       (required, == 1 on create; 1..3650; unchanged on same day; 1 | prev | prev+1 on new day)
+//   - bestStreak:      int       (required, == 1 on create; 1..3650; max(prev.bestStreak, streak))
+//   - totalActiveDays: int       (required, == 1 on create; 1..36500; unchanged on same day; prev | prev+1 on new day)
+//   - level:           int       (required, == 1 on create; 1..10; unchanged on same day)
+//   - loginPoints:     int       (required, == 100 on create; 100..10000000; unchanged on same day; +0..+2500 on new day)
+//   - spendingPoints:  int       (required, immutable to clients, == 0 on create; reserved for Phase 4 trusted backend)
+//   - bonusPoints:     int       (required, immutable to clients, == 0 on create; reserved for Phase 4 trusted backend)
+//   - totalPoints:     int       (required, must equal loginPoints + spendingPoints + bonusPoints)
+//   - ownerUid:        string    (required, immutable, 1..128 chars, == request.auth.uid on create)
+//
+// All other collections (e.g., sessions_posts, wallet_streaks, subcollections)
+// are strictly denied by default.
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ========================================================================
+    // Helper Functions
+    // ========================================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return 'ownerUid' in resource.data &&
+             isOwner(resource.data.ownerUid);
+    }
+
+    // Forward-compatible with Phase 2/3 SIWS Custom Tokens (uid == walletAddress)
+    function isSiwsVerifiedOwner(walletAddress) {
+      return isOwner(walletAddress) &&
+             'firebase' in request.auth.token &&
+             'sign_in_provider' in request.auth.token.firebase &&
+             request.auth.token.firebase.sign_in_provider == 'custom';
+    }
+
+    function isWalletOwner(walletAddress) {
+      return isSiwsVerifiedOwner(walletAddress) || isDocOwner();
+    }
+
+    function uidUnchanged() {
+      return 'ownerUid' in request.resource.data &&
+             request.resource.data.ownerUid is string &&
+             request.resource.data.ownerUid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return 'ownerUid' in request.resource.data &&
+             'ownerUid' in resource.data &&
+             request.resource.data.ownerUid == resource.data.ownerUid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+             request.resource.data[field].trim().size() >= minLen &&
+             request.resource.data[field].size() <= maxLen;
+    }
+
+    function isValidWalletAddress(addr) {
+      return addr is string &&
+             addr.size() >= 32 &&
+             addr.size() <= 44 &&
+             addr.matches('^[1-9A-HJ-NP-Za-km-z]{32,44}$');
+    }
+
+    function isValidPlatform(platform) {
+      return platform is string &&
+             platform in ['web-desktop', 'web-mobile', 'android-app'];
+    }
+
+    function isValidLoginDateFormat(dateStr) {
+      return dateStr is string &&
+             dateStr.size() == 10 &&
+             dateStr.matches('^20[2-9][0-9]-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+
+    function pad2(n) {
+      return n < 10 ? '0' + string(n) : string(n);
+    }
+
+    function toUtcDateString(ts) {
+      return string(ts.year()) + '-' + pad2(ts.month()) + '-' + pad2(ts.day());
+    }
+
+    // Allows UTC or any client local timezone (UTC-12 to UTC+14) while preventing
+    // arbitrary future/past date spoofing and invalid calendar dates (e.g. Feb 31).
+    function isDateNearServerToday(dateStr) {
+      return dateStr == toUtcDateString(request.time) ||
+             dateStr == toUtcDateString(request.time - duration.value(24, 'h')) ||
+             dateStr == toUtcDateString(request.time + duration.value(24, 'h'));
+    }
+
+    // Free-tier write-loop DoS guard: max 1 update per 15 minutes per wallet (<= 96/day)
+    function hasCooldownElapsed() {
+      return 'lastSeenAt' in resource.data &&
+             resource.data.lastSeenAt is timestamp &&
+             request.time >= resource.data.lastSeenAt + duration.value(15, 'm');
+    }
+
+    // Bounded list query guard: blocks unbounded scrapes and REST offset read-amplification
+    function isBoundedListQuery() {
+      return request.query.limit != null &&
+             request.query.limit is int &&
+             request.query.limit > 0 &&
+             request.query.limit <= 50 &&
+             (request.query.offset == null || request.query.offset == 0);
+    }
+
+    // ========================================================================
+    // Domain Validators (Shared across BOTH create and update)
+    // ========================================================================
+
+    function isValidWalletProfile(data, walletAddress) {
+      let allowedFields = [
+        'walletAddress',
+        'displayName',
+        'walletProvider',
+        'platform',
+        'firstSeenAt',
+        'lastSeenAt',
+        'lastLoginDate',
+        'streak',
+        'bestStreak',
+        'totalActiveDays',
+        'level',
+        'loginPoints',
+        'spendingPoints',
+        'bonusPoints',
+        'totalPoints',
+        'ownerUid'
+      ];
+
+      return hasOnlyAllowedFields(allowedFields) &&
+             hasRequiredFields(allowedFields) &&
+             isValidWalletAddress(walletAddress) &&
+             data.walletAddress is string &&
+             data.walletAddress == walletAddress &&
+             validStringLength('displayName', 1, 24) &&
+             validStringLength('walletProvider', 1, 32) &&
+             isValidPlatform(data.platform) &&
+             data.firstSeenAt is timestamp &&
+             data.firstSeenAt <= request.time &&
+             data.lastSeenAt is timestamp &&
+             data.lastSeenAt == request.time &&
+             data.lastSeenAt >= data.firstSeenAt &&
+             isValidLoginDateFormat(data.lastLoginDate) &&
+             data.streak is int &&
+             data.streak >= 1 &&
+             data.streak <= 3650 &&
+             data.bestStreak is int &&
+             data.bestStreak >= data.streak &&
+             data.bestStreak <= 3650 &&
+             data.totalActiveDays is int &&
+             data.totalActiveDays >= 1 &&
+             data.totalActiveDays >= data.bestStreak &&
+             data.totalActiveDays <= 36500 &&
+             data.level is int &&
+             data.level >= 1 &&
+             data.level <= 10 &&
+             data.loginPoints is int &&
+             data.loginPoints >= 100 &&
+             data.loginPoints <= 10000000 &&
+             data.spendingPoints is int &&
+             data.spendingPoints >= 0 &&
+             data.spendingPoints <= 100000000 &&
+             data.bonusPoints is int &&
+             data.bonusPoints >= 0 &&
+             data.bonusPoints <= 100000000 &&
+             data.totalPoints is int &&
+             data.totalPoints == data.loginPoints + data.spendingPoints + data.bonusPoints &&
+             data.ownerUid is string &&
+             data.ownerUid.size() >= 1 &&
+             data.ownerUid.size() <= 128;
+    }
+
+    function isValidWalletProfileCreate(data, walletAddress) {
+      return isValidWalletProfile(data, walletAddress) &&
+             uidUnchanged() &&
+             data.firstSeenAt == request.time &&
+             isDateNearServerToday(data.lastLoginDate) &&
+             data.streak == 1 &&
+             data.bestStreak == 1 &&
+             data.totalActiveDays == 1 &&
+             data.level == 1 &&
+             data.loginPoints == 100 &&
+             data.spendingPoints == 0 &&
+             data.bonusPoints == 0 &&
+             data.totalPoints == 100;
+    }
+
+    function isValidSameDayUpdate(data, prev) {
+      return 'lastLoginDate' in prev &&
+             data.lastLoginDate == prev.lastLoginDate &&
+             'streak' in prev && data.streak == prev.streak &&
+             'bestStreak' in prev && data.bestStreak == prev.bestStreak &&
+             'totalActiveDays' in prev && data.totalActiveDays == prev.totalActiveDays &&
+             'level' in prev && data.level == prev.level &&
+             'loginPoints' in prev && data.loginPoints == prev.loginPoints &&
+             'totalPoints' in prev && data.totalPoints == prev.totalPoints;
+    }
+
+    function isValidNewDayCheckIn(data, prev) {
+      return 'lastLoginDate' in prev &&
+             prev.lastLoginDate is string &&
+             data.lastLoginDate > prev.lastLoginDate &&
+             isDateNearServerToday(data.lastLoginDate) &&
+             'streak' in prev && prev.streak is int &&
+             'bestStreak' in prev && prev.bestStreak is int &&
+             'totalActiveDays' in prev && prev.totalActiveDays is int &&
+             'loginPoints' in prev && prev.loginPoints is int &&
+             (data.streak == 1 || data.streak == prev.streak || data.streak == prev.streak + 1) &&
+             data.bestStreak == (data.streak > prev.bestStreak ? data.streak : prev.bestStreak) &&
+             data.bestStreak >= prev.bestStreak &&
+             data.bestStreak <= prev.bestStreak + 1 &&
+             (data.totalActiveDays == prev.totalActiveDays ||
+              data.totalActiveDays == prev.totalActiveDays + 1) &&
+             data.loginPoints >= prev.loginPoints &&
+             data.loginPoints <= prev.loginPoints + 2500;
+    }
+
+    function isValidWalletProfileUpdate(data, prev, walletAddress) {
+      let immutableFields = [
+        'walletAddress',
+        'firstSeenAt',
+        'spendingPoints',
+        'bonusPoints',
+        'ownerUid'
+      ];
+
+      return isValidWalletProfile(data, walletAddress) &&
+             uidNotModified() &&
+             areImmutableFieldsUnchanged(immutableFields) &&
+             'spendingPoints' in prev &&
+             'bonusPoints' in prev &&
+             data.spendingPoints == prev.spendingPoints &&
+             data.bonusPoints == prev.bonusPoints &&
+             hasCooldownElapsed() &&
+             (isValidSameDayUpdate(data, prev) || isValidNewDayCheckIn(data, prev));
+    }
+
+    // ========================================================================
+    // Collection Rules
+    // ========================================================================
+
+    match /wallet_profiles/{walletAddress} {
+      // Single-wallet lookup (rejects malformed IDs like "guest" before storage read)
+      allow get: if isAuthenticated() && isValidWalletAddress(walletAddress);
+
+      // Leaderboard list queries strictly bounded to <= 50 docs and offset == 0/null
+      allow list: if isAuthenticated() && isBoundedListQuery();
+
+      // Day-1 wallet profile creation by authenticated user
+      allow create: if isAuthenticated() &&
+                       isValidWalletProfileCreate(request.resource.data, walletAddress);
+
+      // Owner-authenticated updates with 15-minute cooldown and strict state transitions
+      allow update: if isWalletOwner(walletAddress) &&
+                       isValidWalletProfileUpdate(request.resource.data, resource.data, walletAddress);
+
+      // Client deletes permanently disabled
+      allow delete: if false;
+    }
+
+    // ========================================================================
+    // Default Deny Everything Else (Strict Collection & Subcollection Isolation)
+    // ========================================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

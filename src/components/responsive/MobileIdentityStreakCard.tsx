@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { useRouter } from "next/navigation";
 import { Copy, Check, TrendingUp, TrendingDown } from "lucide-react";
 import { motion } from "framer-motion";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
@@ -11,6 +12,7 @@ interface MobileIdentityStreakCardProps {
   balance: number | null;
   copied: boolean;
   onCopyAddress: () => void;
+  onOpenLeaderboard?: () => void;
   compact?: boolean;
 }
 
@@ -23,10 +25,12 @@ export function MobileIdentityStreakCard({
   balance,
   copied,
   onCopyAddress,
+  onOpenLeaderboard,
   compact = false,
 }: MobileIdentityStreakCardProps) {
+  const router = useRouter();
   const { connection } = useConnection();
-  const { publicKey, sendTransaction } = useWallet();
+  const { publicKey, sendTransaction, wallet } = useWallet();
   const {
     streak,
     levelInfo,
@@ -37,14 +41,33 @@ export function MobileIdentityStreakCard({
     connection,
     publicKey,
     sendTransaction,
+    walletProvider: wallet?.adapter?.name,
   });
+
+  const handleOpenLeaderboard = () => {
+    if (onOpenLeaderboard) {
+      onOpenLeaderboard();
+    } else {
+      router.push("/leaderboard");
+    }
+  };
 
   return (
     <div
+      role="button"
+      tabIndex={0}
+      onClick={handleOpenLeaderboard}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          handleOpenLeaderboard();
+        }
+      }}
+      title="Open Leaderboard"
       style={{
         boxShadow: `0 0 16px ${levelInfo.glowColor}1F`,
       }}
-      className={`md:hidden rounded-2xl bg-secondary/45 border border-border/90 relative overflow-hidden shrink-0 ${
+      className={`md:hidden rounded-2xl bg-secondary/45 border border-border/90 relative overflow-hidden shrink-0 cursor-pointer active:scale-[0.99] transition-transform ${
         compact ? "p-2.5 space-y-1.5" : "p-3 space-y-2.5"
       }`}
     >
@@ -94,7 +117,10 @@ export function MobileIdentityStreakCard({
           </span>
 
           <button
-            onClick={onCopyAddress}
+            onClick={(e) => {
+              e.stopPropagation();
+              onCopyAddress();
+            }}
             className="p-2 rounded-xl bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground transition-colors shrink-0 cursor-pointer"
             title="Copy Address"
             aria-label="Copy Address"

@@ -3,6 +3,15 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Connection, PublicKey, Transaction, TransactionInstruction } from "@solana/web3.js";
 import { MEMO_PROGRAM_ID } from "@/lib/subscriptions/onChainSubscriptions";
+import {
+  diffUtcDateKeys,
+  getLocalCachedProfile,
+  getUtcDateKey,
+  isValidSolanaAddress,
+  syncWalletProfileOnLogin,
+} from "./streakDb";
+
+export const LEADERBOARD_UNLOCK_LEVEL = 2;
 
 export interface StreakLevelInfo {
   level: number;
@@ -12,6 +21,7 @@ export interface StreakLevelInfo {
   glowColor: string;
   badgeClass: string;
   solidBadgeClass: string;
+  perk: string;
 }
 
 export const STREAK_LEVELS: StreakLevelInfo[] = [
@@ -19,26 +29,40 @@ export const STREAK_LEVELS: StreakLevelInfo[] = [
     level: 1,
     title: "Rookie SS",
     minDays: 1,
-    nextLevelDays: 3,
+    nextLevelDays: 2,
     glowColor: "#38bdf8",
     badgeClass:
       "bg-sky-500/15 text-sky-400 border-sky-400/40 shadow-[0_0_12px_rgba(56,189,248,0.35)]",
     solidBadgeClass:
       "bg-sky-500 text-white shadow-[0_0_12px_rgba(56,189,248,0.45)]",
+    perk: "Wallet profile registered & streak tracking started",
   },
   {
     level: 2,
+    title: "Street Scout",
+    minDays: 2,
+    nextLevelDays: 4,
+    glowColor: "#22d3ee",
+    badgeClass:
+      "bg-cyan-500/15 text-cyan-400 border-cyan-400/45 shadow-[0_0_13px_rgba(34,211,238,0.38)]",
+    solidBadgeClass:
+      "bg-cyan-500 text-slate-950 shadow-[0_0_13px_rgba(34,211,238,0.48)]",
+    perk: "Active daily explorer on Street Sync",
+  },
+  {
+    level: 3,
     title: "SS Runner",
-    minDays: 3,
+    minDays: 4,
     nextLevelDays: 7,
     glowColor: "#facc15",
     badgeClass:
       "bg-yellow-400/15 text-yellow-400 border-yellow-400/50 shadow-[0_0_14px_rgba(250,204,21,0.4)]",
     solidBadgeClass:
       "bg-yellow-400 text-slate-950 shadow-[0_0_14px_rgba(250,204,21,0.5)]",
+    perk: "Golden Runner aura & verified streak badge",
   },
   {
-    level: 3,
+    level: 4,
     title: "SS Grinder",
     minDays: 7,
     nextLevelDays: 14,
@@ -47,28 +71,79 @@ export const STREAK_LEVELS: StreakLevelInfo[] = [
       "bg-emerald-500/15 text-emerald-400 border-emerald-400/50 shadow-[0_0_14px_rgba(16,185,129,0.4)]",
     solidBadgeClass:
       "bg-emerald-500 text-white shadow-[0_0_14px_rgba(16,185,129,0.5)]",
+    perk: "7-day habit milestone & Emerald Grinder rank",
   },
   {
-    level: 4,
-    title: "SS Whale",
+    level: 5,
+    title: "Sync Striker",
     minDays: 14,
+    nextLevelDays: 21,
+    glowColor: "#84cc16",
+    badgeClass:
+      "bg-lime-500/15 text-lime-400 border-lime-400/50 shadow-[0_0_15px_rgba(132,204,22,0.4)]",
+    solidBadgeClass:
+      "bg-lime-500 text-slate-950 shadow-[0_0_15px_rgba(132,204,22,0.5)]",
+    perk: "2-week consistency tier on the leaderboard",
+  },
+  {
+    level: 6,
+    title: "Block Tactician",
+    minDays: 21,
     nextLevelDays: 30,
+    glowColor: "#f97316",
+    badgeClass:
+      "bg-orange-500/15 text-orange-400 border-orange-400/50 shadow-[0_0_15px_rgba(249,115,22,0.42)]",
+    solidBadgeClass:
+      "bg-orange-500 text-white shadow-[0_0_15px_rgba(249,115,22,0.52)]",
+    perk: "21-day habit mastery & Tactician profile glow",
+  },
+  {
+    level: 7,
+    title: "SS Whale",
+    minDays: 30,
+    nextLevelDays: 60,
     glowColor: "#a855f7",
     badgeClass:
       "bg-purple-500/15 text-purple-400 border-purple-400/50 shadow-[0_0_16px_rgba(168,85,247,0.45)]",
     solidBadgeClass:
-      "bg-purple-500 text-white shadow-[0_0_16px_rgba(168,85,247,0.5)]",
+      "bg-purple-500 text-white shadow-[0_0_16px_rgba(168,85,247,0.55)]",
+    perk: "30-day Veteran Whale status & Violet crest",
   },
   {
-    level: 5,
+    level: 8,
+    title: "Chain Architect",
+    minDays: 60,
+    nextLevelDays: 100,
+    glowColor: "#ec4899",
+    badgeClass:
+      "bg-pink-500/15 text-pink-400 border-pink-400/55 shadow-[0_0_17px_rgba(236,72,153,0.48)]",
+    solidBadgeClass:
+      "bg-pink-500 text-white shadow-[0_0_17px_rgba(236,72,153,0.55)]",
+    perk: "60-day elite builder & Architect insignia",
+  },
+  {
+    level: 9,
+    title: "Solana Titan",
+    minDays: 100,
+    nextLevelDays: 180,
+    glowColor: "#fbbf24",
+    badgeClass:
+      "bg-amber-400/20 text-amber-300 border-amber-400/60 shadow-[0_0_18px_rgba(251,191,36,0.5)]",
+    solidBadgeClass:
+      "bg-amber-400 text-slate-950 shadow-[0_0_18px_rgba(251,191,36,0.6)]",
+    perk: "100-day Hall of Fame Titan crown",
+  },
+  {
+    level: 10,
     title: "Apex SS",
-    minDays: 30,
+    minDays: 180,
     nextLevelDays: null,
     glowColor: "#ff1801",
     badgeClass:
-      "bg-red-500/20 text-red-400 border-red-500/60 shadow-[0_0_18px_rgba(255,24,1,0.5)]",
+      "bg-red-500/20 text-red-400 border-red-500/60 shadow-[0_0_20px_rgba(255,24,1,0.55)]",
     solidBadgeClass:
-      "bg-[#ff1801] text-white shadow-[0_0_18px_rgba(255,24,1,0.55)]",
+      "bg-[#ff1801] text-white shadow-[0_0_20px_rgba(255,24,1,0.6)]",
+    perk: "Max Level 10 — Supreme Street Sync Legend",
   },
 ];
 
@@ -82,49 +157,65 @@ export function getLevelForStreak(streak: number): StreakLevelInfo {
   return current;
 }
 
-function getLocalDateKey(date: Date = new Date()): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+export function getLocalDateKey(date: Date = new Date()): string {
+  return getUtcDateKey(date);
 }
 
-function diffCalendarDays(fromKey: string, toKey: string): number {
-  const [fy, fm, fd] = fromKey.split("-").map(Number);
-  const [ty, tm, td] = toKey.split("-").map(Number);
-  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / (1000 * 60 * 60 * 24));
+export function diffCalendarDays(fromKey: string, toKey: string): number {
+  return diffUtcDateKeys(fromKey, toKey);
 }
 
 export type LevelEvent = "up" | "down" | "none";
 
 interface StoredStreak {
   streak: number;
+  bestStreak: number;
+  totalActiveDays: number;
+  loginPoints: number;
+  spendingPoints: number;
+  bonusPoints: number;
   lastLoginDate: string;
   lastLevel: number;
   levelEvent: LevelEvent;
   onChainDate?: string | null;
   onChainTx?: string | null;
+  firstSeenAt?: number;
 }
 
 export interface OnChainStreakOptions {
   connection?: Connection;
   publicKey?: PublicKey | null;
   sendTransaction?: (tx: Transaction, connection: Connection) => Promise<string>;
+  walletProvider?: string | null;
   autoSyncOnLogin?: boolean;
 }
 
 export interface DailyStreakState {
   streak: number;
+  bestStreak: number;
+  totalLogins: number;
+  totalPoints: number;
   levelInfo: StreakLevelInfo;
   levelEvent: LevelEvent;
   progressPercent: number;
   daysToNextLevel: number;
+  leaderboardUnlocked: boolean;
   onChainSyncedToday: boolean;
   onChainTx: string | null;
   isSyncingOnChain: boolean;
+  dbSynced: boolean;
   simulateNextDay: () => void;
   simulateMissedDay: () => void;
   recordStreakOnChain: () => Promise<boolean>;
+}
+
+export const STREAK_SYNC_EVENT = "streetsync_streak_updated";
+
+export function broadcastStreakUpdate(walletAddress: string) {
+  if (typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(new CustomEvent(STREAK_SYNC_EVENT, { detail: { walletAddress } }));
+  } catch {}
 }
 
 export function useDailyStreak(
@@ -132,45 +223,99 @@ export function useDailyStreak(
   chainOptions?: OnChainStreakOptions
 ): DailyStreakState {
   const storageKey = `streetsync_daily_streak_${walletAddress || "guest"}`;
-  const todayKey = getLocalDateKey();
+  const todayKey = getUtcDateKey();
   const chainCheckedRef = useRef<string | null>(null);
+  const dbCheckedRef = useRef<string | null>(null);
 
   const [state, setState] = useState<StoredStreak>({
     streak: 1,
+    bestStreak: 1,
+    totalActiveDays: 1,
+    loginPoints: 100,
+    spendingPoints: 0,
+    bonusPoints: 0,
     lastLoginDate: todayKey,
     lastLevel: 1,
     levelEvent: "none",
     onChainDate: null,
     onChainTx: null,
+    firstSeenAt: Date.now(),
   });
   const [isSyncingOnChain, setIsSyncingOnChain] = useState(false);
+  const [dbSynced, setDbSynced] = useState(false);
 
-  // 1. Local daily check-in (instant, never blocks or throws)
+  const saveLocalState = useCallback(
+    (updated: StoredStreak, shouldBroadcast = true) => {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(updated));
+      } catch {}
+      if (shouldBroadcast && walletAddress && walletAddress !== "guest") {
+        broadcastStreakUpdate(walletAddress);
+      }
+    },
+    [storageKey, walletAddress]
+  );
+
+  // 1. Instant local daily check-in (UTC date, never blocks or throws)
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const today = getLocalDateKey();
+    const today = getUtcDateKey();
 
     try {
       const raw = localStorage.getItem(storageKey);
+      const cachedProfile = walletAddress ? getLocalCachedProfile(walletAddress) : null;
+
       if (!raw) {
         const initial: StoredStreak = {
-          streak: 1,
-          lastLoginDate: today,
-          lastLevel: 1,
+          streak: cachedProfile?.streak || 1,
+          bestStreak: cachedProfile?.bestStreak || 1,
+          totalActiveDays: cachedProfile?.totalActiveDays || 1,
+          loginPoints: cachedProfile?.loginPoints || 100,
+          spendingPoints: cachedProfile?.spendingPoints || 0,
+          bonusPoints: cachedProfile?.bonusPoints || 0,
+          lastLoginDate: cachedProfile?.lastLoginDate || today,
+          lastLevel: cachedProfile?.level || 1,
           levelEvent: "none",
           onChainDate: null,
           onChainTx: null,
+          firstSeenAt: cachedProfile?.firstSeenAt || Date.now(),
         };
-        localStorage.setItem(storageKey, JSON.stringify(initial));
         setState(initial);
+        saveLocalState(initial, false);
         return;
       }
 
-      const parsed: StoredStreak = JSON.parse(raw);
-      const daysSince = diffCalendarDays(parsed.lastLoginDate, today);
+      const parsedRaw = JSON.parse(raw) as Partial<StoredStreak> & { totalLogins?: number };
+      const parsedStreak = Math.max(1, Number(parsedRaw.streak) || 1);
+      const parsedBest = Math.max(Number(parsedRaw.bestStreak) || 1, parsedStreak);
+      const parsedActiveDays = Math.max(
+        Number(parsedRaw.totalActiveDays) || Number(parsedRaw.totalLogins) || 1,
+        parsedBest
+      );
+      const parsed: StoredStreak = {
+        streak: parsedStreak,
+        bestStreak: parsedBest,
+        totalActiveDays: parsedActiveDays,
+        loginPoints: Math.max(100, Number(parsedRaw.loginPoints) || 100),
+        spendingPoints: Math.max(0, Number(parsedRaw.spendingPoints) || 0),
+        bonusPoints: Math.max(0, Number(parsedRaw.bonusPoints) || 0),
+        lastLoginDate: parsedRaw.lastLoginDate || today,
+        lastLevel: Number(parsedRaw.lastLevel) || getLevelForStreak(parsedStreak).level,
+        levelEvent: parsedRaw.levelEvent || "none",
+        onChainDate: parsedRaw.onChainDate || null,
+        onChainTx: parsedRaw.onChainTx || null,
+        firstSeenAt: parsedRaw.firstSeenAt || Date.now(),
+      };
+
+      const daysSince = diffUtcDateKeys(parsed.lastLoginDate, today);
 
       if (daysSince <= 0) {
-        setState(parsed);
+        const normalized: StoredStreak = {
+          ...parsed,
+          lastLevel: getLevelForStreak(parsed.streak).level,
+        };
+        setState(normalized);
+        saveLocalState(normalized, false);
         return;
       }
 
@@ -188,22 +333,110 @@ export function useDailyStreak(
         if (nextLevel < prevLevel) event = "down";
       }
 
+      const dailyGain = Math.min(2500, 100 + nextStreak * 10);
       const updated: StoredStreak = {
         streak: nextStreak,
+        bestStreak: Math.max(parsed.bestStreak, nextStreak),
+        totalActiveDays: parsed.totalActiveDays + 1,
+        loginPoints: parsed.loginPoints + dailyGain,
+        spendingPoints: parsed.spendingPoints,
+        bonusPoints: parsed.bonusPoints,
         lastLoginDate: today,
         lastLevel: getLevelForStreak(nextStreak).level,
         levelEvent: event,
         onChainDate: parsed.onChainDate || null,
         onChainTx: parsed.onChainTx || null,
+        firstSeenAt: parsed.firstSeenAt || Date.now(),
       };
-      localStorage.setItem(storageKey, JSON.stringify(updated));
       setState(updated);
+      saveLocalState(updated, true);
     } catch {
       // Fail-safe: keep default state
     }
-  }, [storageKey]);
+  }, [storageKey, walletAddress, saveLocalState]);
 
-  // 2. Non-blocking fail-safe on-chain Memo recovery (SS_STREAK:<date>:<streak>:<level>)
+  // Keep mounted instances (WalletActivityTracker, UserAvatar, MobileIdentityStreakCard, /leaderboard) synced
+  useEffect(() => {
+    if (typeof window === "undefined" || !walletAddress) return;
+    const handleExternalSync = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail?.walletAddress && detail.walletAddress !== walletAddress) return;
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as StoredStreak;
+        setState((prev) => {
+          if (
+            prev.streak === parsed.streak &&
+            prev.bestStreak === parsed.bestStreak &&
+            prev.totalActiveDays === parsed.totalActiveDays &&
+            prev.loginPoints === parsed.loginPoints &&
+            prev.lastLoginDate === parsed.lastLoginDate &&
+            prev.onChainTx === parsed.onChainTx
+          ) {
+            return prev;
+          }
+          return parsed;
+        });
+      } catch {}
+    };
+    window.addEventListener(STREAK_SYNC_EVENT, handleExternalSync);
+    return () => window.removeEventListener(STREAK_SYNC_EVENT, handleExternalSync);
+  }, [storageKey, walletAddress]);
+
+  // 2. Free-Tier-safe Firestore `/wallet_profiles/{walletAddress}` sync (max 1 read + 1 write per UTC day)
+  useEffect(() => {
+    if (!isValidSolanaAddress(walletAddress)) return;
+    const checkKey = `${walletAddress}_${todayKey}`;
+    if (dbCheckedRef.current === checkKey) return;
+    dbCheckedRef.current = checkKey;
+
+    let cancelled = false;
+    syncWalletProfileOnLogin({
+      walletAddress,
+      walletProvider: chainOptions?.walletProvider,
+    })
+      .then((res) => {
+        if (cancelled) return;
+        if (res.syncedToFirestore) {
+          setDbSynced(true);
+        }
+        const remote = res.profile;
+        if (!remote) return;
+
+        setState((prev) => {
+          const prevLevel = getLevelForStreak(prev.streak).level;
+          const nextLevel = getLevelForStreak(remote.streak).level;
+          const updated: StoredStreak = {
+            ...prev,
+            streak: remote.streak,
+            bestStreak: Math.max(prev.bestStreak, remote.bestStreak),
+            totalActiveDays: Math.max(prev.totalActiveDays, remote.totalActiveDays),
+            loginPoints: Math.max(prev.loginPoints, remote.loginPoints),
+            spendingPoints: remote.spendingPoints,
+            bonusPoints: remote.bonusPoints,
+            lastLoginDate: remote.lastLoginDate,
+            lastLevel: nextLevel,
+            levelEvent:
+              nextLevel > prevLevel
+                ? "up"
+                : nextLevel < prevLevel
+                ? "down"
+                : prev.levelEvent,
+            firstSeenAt: Math.min(prev.firstSeenAt || Date.now(), remote.firstSeenAt),
+          };
+          saveLocalState(updated, true);
+          return updated;
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [walletAddress, todayKey, chainOptions?.walletProvider, saveLocalState]);
+
+  // 3. Non-blocking fail-safe on-chain Memo recovery (SS_STREAK:<date>:<streak>:<level>)
   useEffect(() => {
     const conn = chainOptions?.connection;
     const pubkey = chainOptions?.publicKey;
@@ -236,9 +469,8 @@ export function useDailyStreak(
           const memoStreak = Number(parts[2]);
           if (!memoDate || !Number.isFinite(memoStreak) || memoStreak < 1) continue;
 
-          const gap = diffCalendarDays(memoDate, todayKey);
+          const gap = diffUtcDateKeys(memoDate, todayKey);
           setState((prev) => {
-            // Only adopt on-chain streak if it's from today or yesterday and >= local
             let resolvedStreak = prev.streak;
             let resolvedDate = prev.lastLoginDate;
             let resolvedEvent = prev.levelEvent;
@@ -255,22 +487,23 @@ export function useDailyStreak(
             }
 
             const updated: StoredStreak = {
+              ...prev,
               streak: resolvedStreak,
+              bestStreak: Math.max(prev.bestStreak, resolvedStreak),
+              totalActiveDays: Math.max(prev.totalActiveDays, resolvedStreak),
               lastLoginDate: resolvedDate,
               lastLevel: getLevelForStreak(resolvedStreak).level,
               levelEvent: resolvedEvent,
               onChainDate: gap === 0 ? todayKey : prev.onChainDate || null,
               onChainTx: gap === 0 ? sigInfo.signature : prev.onChainTx || null,
             };
-            try {
-              localStorage.setItem(storageKey, JSON.stringify(updated));
-            } catch {}
+            saveLocalState(updated, true);
             return updated;
           });
           break;
         }
       } catch {
-        // Fail-safe: silently fall back to local streak if RPC is unavailable
+        // Fail-safe: silently fall back to local/DB streak if RPC is unavailable
       }
     };
 
@@ -278,9 +511,9 @@ export function useDailyStreak(
     return () => {
       cancelled = true;
     };
-  }, [chainOptions?.connection, chainOptions?.publicKey, walletAddress, todayKey, storageKey]);
+  }, [chainOptions?.connection, chainOptions?.publicKey, walletAddress, todayKey, saveLocalState]);
 
-  // 3. Optional / Auto-on-login on-chain check-in via Solana Memo Program (strictly fail-safe, max once per day)
+  // 4. Optional / Auto-on-login on-chain check-in via Solana Memo Program (strictly fail-safe, max once per day)
   const recordStreakOnChain = useCallback(async (): Promise<boolean> => {
     const conn = chainOptions?.connection;
     const pubkey = chainOptions?.publicKey;
@@ -309,19 +542,24 @@ export function useDailyStreak(
           onChainDate: todayKey,
           onChainTx: sig,
         };
-        try {
-          localStorage.setItem(storageKey, JSON.stringify(updated));
-        } catch {}
+        saveLocalState(updated, true);
         return updated;
       });
       return true;
     } catch {
-      // Fail-safe: user rejected or insufficient fee SOL — local streak remains intact
       return false;
     } finally {
       setIsSyncingOnChain(false);
     }
-  }, [chainOptions?.connection, chainOptions?.publicKey, chainOptions?.sendTransaction, isSyncingOnChain, state.streak, todayKey, storageKey]);
+  }, [
+    chainOptions?.connection,
+    chainOptions?.publicKey,
+    chainOptions?.sendTransaction,
+    isSyncingOnChain,
+    state.streak,
+    todayKey,
+    saveLocalState,
+  ]);
 
   useEffect(() => {
     if (!chainOptions?.autoSyncOnLogin || !walletAddress || !chainOptions?.publicKey) return;
@@ -330,13 +568,17 @@ export function useDailyStreak(
     const attemptKey = `streetsync_streak_tx_attempted_${walletAddress}_${todayKey}`;
     try {
       if (localStorage.getItem(attemptKey)) return;
-      localStorage.setItem(attemptKey, "1");
     } catch {
       return;
     }
 
-    // Small delay after login so wallet adapter settles cleanly
     const timer = setTimeout(() => {
+      try {
+        if (localStorage.getItem(attemptKey)) return;
+        localStorage.setItem(attemptKey, "1");
+      } catch {
+        return;
+      }
       recordStreakOnChain().catch(() => {});
     }, 1500);
 
@@ -359,16 +601,17 @@ export function useDailyStreak(
       const updated: StoredStreak = {
         ...prev,
         streak: nextStreak,
-        lastLoginDate: getLocalDateKey(),
+        bestStreak: Math.max(prev.bestStreak, nextStreak),
+        totalActiveDays: prev.totalActiveDays + 1,
+        loginPoints: prev.loginPoints + Math.min(2500, 100 + nextStreak * 10),
+        lastLoginDate: getUtcDateKey(),
         lastLevel: nextLevel,
         levelEvent: nextLevel > prevLevel ? "up" : "none",
       };
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(updated));
-      } catch {}
+      saveLocalState(updated, true);
       return updated;
     });
-  }, [storageKey]);
+  }, [saveLocalState]);
 
   const simulateMissedDay = useCallback(() => {
     setState((prev) => {
@@ -378,16 +621,14 @@ export function useDailyStreak(
       const updated: StoredStreak = {
         ...prev,
         streak: nextStreak,
-        lastLoginDate: getLocalDateKey(),
+        lastLoginDate: getUtcDateKey(),
         lastLevel: nextLevel,
         levelEvent: nextLevel < prevLevel ? "down" : "none",
       };
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(updated));
-      } catch {}
+      saveLocalState(updated, true);
       return updated;
     });
-  }, [storageKey]);
+  }, [saveLocalState]);
 
   const levelInfo = getLevelForStreak(state.streak);
   const nextMin = levelInfo.nextLevelDays;
@@ -407,13 +648,18 @@ export function useDailyStreak(
 
   return {
     streak: state.streak,
+    bestStreak: state.bestStreak,
+    totalLogins: state.totalActiveDays,
+    totalPoints: state.loginPoints + state.spendingPoints + state.bonusPoints,
     levelInfo,
     levelEvent: state.levelEvent,
     progressPercent,
     daysToNextLevel,
+    leaderboardUnlocked: levelInfo.level >= LEADERBOARD_UNLOCK_LEVEL,
     onChainSyncedToday: state.onChainDate === todayKey,
     onChainTx: state.onChainTx || null,
     isSyncingOnChain,
+    dbSynced,
     simulateNextDay,
     simulateMissedDay,
     recordStreakOnChain,

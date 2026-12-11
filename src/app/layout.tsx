@@ -14,6 +14,7 @@ import { SubscriptionProvider } from "@/context/SubscriptionContext";
 import { SubscriptionModal } from "@/components/global/subscription/SubscriptionModal";
 import { PWARegister } from "@/components/global/pwa/PWARegister";
 import { InstallPromptModal } from "@/components/global/pwa/InstallPromptModal";
+import { WalletActivityTracker } from "@/components/global/wallet/WalletActivityTracker";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -158,6 +159,7 @@ export default function RootLayout({
           <WalletContextProvider>
             <SubscriptionProvider>
               <PWARegister />
+              <WalletActivityTracker />
               <DevnetBanner />
               <div className="flex flex-col h-[100dvh] overflow-hidden bg-background">
                 <GlobalHeader />

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useWallet, useConnection } from "@solana/wallet-adapter-react";
 import { LAMPORTS_PER_SOL } from "@solana/web3.js";
 import { motion, AnimatePresence } from "framer-motion";
@@ -56,6 +56,7 @@ const SECONDARY_MODULES = [
 
 export function MobileNavDock() {
   const pathname = usePathname();
+  const router = useRouter();
   const { connected, publicKey } = useWallet();
   const { connection } = useConnection();
   const { hasAccess } = useSubscription();
@@ -300,6 +301,10 @@ export function MobileNavDock() {
                     balance={balance}
                     copied={copied}
                     onCopyAddress={copyAddress}
+                    onOpenLeaderboard={() => {
+                      setIsMenuOpen(false);
+                      router.push("/leaderboard");
+                    }}
                     compact={isCompactViewport}
                   />
                 )}
