@@ -1,10 +1,13 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { motion } from "framer-motion";
-import { RefreshCw } from "lucide-react";
-import { useDailyStreak } from "@/lib/streak/useDailyStreak";
+import { Lock, RefreshCw } from "lucide-react";
+import {
+  LEADERBOARD_UNLOCK_LEVEL,
+  useDailyStreak,
+} from "@/lib/streak/useDailyStreak";
 import {
   LeaderboardEntry,
   useStreakLeaderboard,
@@ -25,6 +28,14 @@ export function StreakLeaderboard() {
     bestStreak,
     totalLogins,
     totalPoints,
+    levelInfo,
+    progressPercent,
+    daysToNextLevel,
+    leaderboardUnlocked,
+    activeDaysLast7d,
+    habitStatus,
+    simulateNextDay,
+    simulateMissedDay,
   } = useDailyStreak(walletAddress, {
     connection,
     publicKey,
@@ -53,6 +64,22 @@ export function StreakLeaderboard() {
     refresh,
   } = useStreakLeaderboard(currentUserOverride);
 
+  const [isLocalhost, setIsLocalhost] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const host = window.location.hostname;
+      setIsLocalhost(host === "localhost" || host === "127.0.0.1");
+    }
+  }, []);
+
+  const habitLabel =
+    habitStatus === "checked_in_today"
+      ? "Checked in today"
+      : habitStatus === "at_risk"
+      ? "Streak at risk"
+      : `${activeDaysLast7d}/7d active`;
+
   return (
     <div className="container mx-auto max-w-3xl px-3 sm:px-6 py-4 sm:py-6 pb-24 md:pb-10 space-y-4">
       {/* Simple Header */}
@@ -62,26 +89,97 @@ export function StreakLeaderboard() {
             Leaderboard
           </h1>
           <p className="text-[11px] sm:text-xs font-mono text-muted-foreground">
-            {isAtDisplayCap
-              ? `${totalTrackedWallets}+ users`
-              : `${totalTrackedWallets} ${totalTrackedWallets === 1 ? "user" : "users"}`}
+            {leaderboardUnlocked ? (
+              <>
+                {isAtDisplayCap
+                  ? `${totalTrackedWallets}+ users`
+                  : `${totalTrackedWallets} ${totalTrackedWallets === 1 ? "user" : "users"}`}
+                {" • "}
+                {habitLabel}
+              </>
+            ) : (
+              `Unlocks at Level ${LEADERBOARD_UNLOCK_LEVEL}`
+            )}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={refresh}
-          disabled={isRefreshing}
-          className="p-2 rounded-xl bg-card hover:bg-muted border border-border text-muted-foreground hover:text-foreground transition-colors cursor-pointer disabled:opacity-50"
-          title="Refresh Leaderboard"
-          aria-label="Refresh Leaderboard"
-        >
-          <RefreshCw className={`w-4 h-4 ${isRefreshing ? "animate-spin" : ""}`} />
-        </button>
+        <div className="flex items-center gap-2">
+          {/* Localhost-only preview stepper so developer can preview Level 1 locked vs Level 2+ unlocked */}
+          {isLocalhost && (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={simulateNextDay}
+                className="px-2.5 py-1.5 rounded-lg bg-muted hover:bg-muted/80 border border-border text-[10px] font-mono font-bold text-foreground transition-colors cursor-pointer"
+              >
+                +1 Day
+              </button>
+              <button
+                type="button"
+                onClick={simulateMissedDay}
+                className="px-2.5 py-1.5 rounded-lg bg-muted hover:bg-muted/80 border border-border text-[10px] font-mono text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+              >
+                Reset
+              </button>
+            </div>
+          )}
+
+          {leaderboardUnlocked && (
+            <button
+              type="button"
+              onClick={refresh}
+              disabled={isRefreshing}
+              className="p-2 rounded-xl bg-card hover:bg-muted border border-border text-muted-foreground hover:text-foreground transition-colors cursor-pointer disabled:opacity-50"
+              title="Refresh Leaderboard"
+              aria-label="Refresh Leaderboard"
+            >
+              <RefreshCw className={`w-4 h-4 ${isRefreshing ? "animate-spin" : ""}`} />
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Plain Ranked User List */}
-      {loading && entries.length === 0 ? (
+      {/* Level 1 Lock Gate -> Unlocks at Level 2 */}
+      {!leaderboardUnlocked ? (
+        <div className="rounded-2xl bg-card border border-border p-5 sm:p-8 space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-muted border border-border flex items-center justify-center text-muted-foreground shrink-0">
+              <Lock className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-sm sm:text-base font-black font-display uppercase text-foreground">
+                Reach Level {LEADERBOARD_UNLOCK_LEVEL} to Unlock Leaderboard
+              </h2>
+              <p className="text-xs font-mono text-muted-foreground mt-0.5">
+                Log in {daysToNextLevel} more {daysToNextLevel === 1 ? "day" : "days"} (next check-in at 00:00 UTC).
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-1.5 pt-2 border-t border-border/60">
+            <div className="flex items-center justify-between text-[10px] sm:text-xs font-mono uppercase">
+              <span className="font-bold text-foreground">
+                Level {levelInfo.level} • {levelInfo.title} • Day {streak}
+              </span>
+              <span className="text-muted-foreground">
+                {daysToNextLevel}d to L{levelInfo.level + 1}
+              </span>
+            </div>
+            <div className="h-2 w-full rounded-full bg-background border border-border/60 overflow-hidden">
+              <motion.div
+                initial={{ width: 0 }}
+                animate={{ width: `${progressPercent}%` }}
+                transition={{ type: "spring", stiffness: 220, damping: 24 }}
+                style={{
+                  backgroundColor: levelInfo.glowColor,
+                  boxShadow: `0 0 8px ${levelInfo.glowColor}`,
+                }}
+                className="h-full rounded-full"
+              />
+            </div>
+          </div>
+        </div>
+      ) : loading && entries.length === 0 ? (
         <div className="space-y-2.5">
           {Array.from({ length: 5 }).map((_, i) => (
             <div
@@ -95,6 +193,7 @@ export function StreakLeaderboard() {
           No users logged in yet.
         </div>
       ) : (
+        /* Plain Ranked User List (Level 2+ Unlocked) */
         <div className="space-y-2.5">
           {entries.map((entry: LeaderboardEntry) => (
             <div

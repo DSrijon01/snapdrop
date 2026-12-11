@@ -166,6 +166,9 @@ export function diffCalendarDays(fromKey: string, toKey: string): number {
 }
 
 export type LevelEvent = "up" | "down" | "none";
+export type HabitStatus = "checked_in_today" | "at_risk" | "new_user";
+
+const SESSION_GAP_MS = 30 * 60 * 1000; // Count a new intraday session after 30m gap (local only, 0 DB writes)
 
 interface StoredStreak {
   streak: number;
@@ -177,6 +180,9 @@ interface StoredStreak {
   lastLoginDate: string;
   lastLevel: number;
   levelEvent: LevelEvent;
+  activeDates7d?: string[];
+  sessionsToday?: number;
+  lastSessionPingAt?: number;
   onChainDate?: string | null;
   onChainTx?: string | null;
   firstSeenAt?: number;
@@ -195,6 +201,10 @@ export interface DailyStreakState {
   bestStreak: number;
   totalLogins: number;
   totalPoints: number;
+  activeDaysLast7d: number;
+  consistencyPercent: number;
+  sessionsToday: number;
+  habitStatus: HabitStatus;
   levelInfo: StreakLevelInfo;
   levelEvent: LevelEvent;
   progressPercent: number;
@@ -207,6 +217,20 @@ export interface DailyStreakState {
   simulateNextDay: () => void;
   simulateMissedDay: () => void;
   recordStreakOnChain: () => Promise<boolean>;
+}
+
+function pruneRolling7dDates(dates: string[] | undefined, todayKey: string): string[] {
+  const unique = new Set<string>();
+  for (const d of dates || []) {
+    if (typeof d === "string" && d.length === 10) {
+      const gap = diffUtcDateKeys(d, todayKey);
+      if (gap >= 0 && gap < 7) {
+        unique.add(d);
+      }
+    }
+  }
+  unique.add(todayKey);
+  return Array.from(unique).sort();
 }
 
 export const STREAK_SYNC_EVENT = "streetsync_streak_updated";
@@ -223,7 +247,7 @@ export function useDailyStreak(
   chainOptions?: OnChainStreakOptions
 ): DailyStreakState {
   const storageKey = `streetsync_daily_streak_${walletAddress || "guest"}`;
-  const todayKey = getUtcDateKey();
+  const [todayKey, setTodayKey] = useState<string>(() => getUtcDateKey());
   const chainCheckedRef = useRef<string | null>(null);
   const dbCheckedRef = useRef<string | null>(null);
 
@@ -237,12 +261,25 @@ export function useDailyStreak(
     lastLoginDate: todayKey,
     lastLevel: 1,
     levelEvent: "none",
+    activeDates7d: [todayKey],
+    sessionsToday: 1,
+    lastSessionPingAt: Date.now(),
     onChainDate: null,
     onChainTx: null,
     firstSeenAt: Date.now(),
   });
   const [isSyncingOnChain, setIsSyncingOnChain] = useState(false);
   const [dbSynced, setDbSynced] = useState(false);
+
+  // Detect UTC midnight rollover while an app tab stays open (0 network cost)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const interval = setInterval(() => {
+      const currentUtc = getUtcDateKey();
+      setTodayKey((prev) => (prev !== currentUtc ? currentUtc : prev));
+    }, 60_000);
+    return () => clearInterval(interval);
+  }, []);
 
   const saveLocalState = useCallback(
     (updated: StoredStreak, shouldBroadcast = true) => {
@@ -256,10 +293,11 @@ export function useDailyStreak(
     [storageKey, walletAddress]
   );
 
-  // 1. Instant local daily check-in (UTC date, never blocks or throws)
+  // 1. Instant local daily check-in & habit signal tracking (UTC date, 0 DB writes on repeat visits)
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const today = getUtcDateKey();
+    const today = todayKey;
+    const now = Date.now();
 
     try {
       const raw = localStorage.getItem(storageKey);
@@ -276,9 +314,12 @@ export function useDailyStreak(
           lastLoginDate: cachedProfile?.lastLoginDate || today,
           lastLevel: cachedProfile?.level || 1,
           levelEvent: "none",
+          activeDates7d: pruneRolling7dDates([cachedProfile?.lastLoginDate || today], today),
+          sessionsToday: 1,
+          lastSessionPingAt: now,
           onChainDate: null,
           onChainTx: null,
-          firstSeenAt: cachedProfile?.firstSeenAt || Date.now(),
+          firstSeenAt: cachedProfile?.firstSeenAt || now,
         };
         setState(initial);
         saveLocalState(initial, false);
@@ -292,6 +333,7 @@ export function useDailyStreak(
         Number(parsedRaw.totalActiveDays) || Number(parsedRaw.totalLogins) || 1,
         parsedBest
       );
+      const prevPing = Number(parsedRaw.lastSessionPingAt) || 0;
       const parsed: StoredStreak = {
         streak: parsedStreak,
         bestStreak: parsedBest,
@@ -302,17 +344,25 @@ export function useDailyStreak(
         lastLoginDate: parsedRaw.lastLoginDate || today,
         lastLevel: Number(parsedRaw.lastLevel) || getLevelForStreak(parsedStreak).level,
         levelEvent: parsedRaw.levelEvent || "none",
+        activeDates7d: pruneRolling7dDates(parsedRaw.activeDates7d, today),
+        sessionsToday: Math.max(1, Number(parsedRaw.sessionsToday) || 1),
+        lastSessionPingAt: prevPing || now,
         onChainDate: parsedRaw.onChainDate || null,
         onChainTx: parsedRaw.onChainTx || null,
-        firstSeenAt: parsedRaw.firstSeenAt || Date.now(),
+        firstSeenAt: parsedRaw.firstSeenAt || now,
       };
 
       const daysSince = diffUtcDateKeys(parsed.lastLoginDate, today);
 
       if (daysSince <= 0) {
+        const shouldBumpSession = prevPing > 0 && now - prevPing >= SESSION_GAP_MS;
         const normalized: StoredStreak = {
           ...parsed,
           lastLevel: getLevelForStreak(parsed.streak).level,
+          sessionsToday: shouldBumpSession
+            ? (parsed.sessionsToday || 1) + 1
+            : parsed.sessionsToday || 1,
+          lastSessionPingAt: shouldBumpSession ? now : parsed.lastSessionPingAt,
         };
         setState(normalized);
         saveLocalState(normalized, false);
@@ -344,16 +394,19 @@ export function useDailyStreak(
         lastLoginDate: today,
         lastLevel: getLevelForStreak(nextStreak).level,
         levelEvent: event,
+        activeDates7d: pruneRolling7dDates(parsed.activeDates7d, today),
+        sessionsToday: 1,
+        lastSessionPingAt: now,
         onChainDate: parsed.onChainDate || null,
         onChainTx: parsed.onChainTx || null,
-        firstSeenAt: parsed.firstSeenAt || Date.now(),
+        firstSeenAt: parsed.firstSeenAt || now,
       };
       setState(updated);
       saveLocalState(updated, true);
     } catch {
       // Fail-safe: keep default state
     }
-  }, [storageKey, walletAddress, saveLocalState]);
+  }, [storageKey, walletAddress, todayKey, saveLocalState]);
 
   // Keep mounted instances (WalletActivityTracker, UserAvatar, MobileIdentityStreakCard, /leaderboard) synced
   useEffect(() => {
@@ -645,12 +698,28 @@ export function useDailyStreak(
     : 100;
 
   const daysToNextLevel = nextMin ? Math.max(0, nextMin - state.streak) : 0;
+  const activeDaysLast7d = Math.min(
+    7,
+    Math.max(1, (state.activeDates7d || [todayKey]).length)
+  );
+  const consistencyPercent = Math.min(100, Math.round((activeDaysLast7d / 7) * 100));
+  const loginGap = diffUtcDateKeys(state.lastLoginDate, todayKey);
+  const habitStatus: HabitStatus =
+    state.totalActiveDays <= 1 && state.streak <= 1
+      ? "new_user"
+      : loginGap <= 0
+      ? "checked_in_today"
+      : "at_risk";
 
   return {
     streak: state.streak,
     bestStreak: state.bestStreak,
     totalLogins: state.totalActiveDays,
     totalPoints: state.loginPoints + state.spendingPoints + state.bonusPoints,
+    activeDaysLast7d,
+    consistencyPercent,
+    sessionsToday: state.sessionsToday || 1,
+    habitStatus,
     levelInfo,
     levelEvent: state.levelEvent,
     progressPercent,
