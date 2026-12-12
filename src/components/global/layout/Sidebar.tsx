@@ -42,10 +42,10 @@ export function Sidebar() {
 
   return (
     <aside
-      className="hidden md:flex group sticky top-0 z-40 h-full w-20 hover:w-64 bg-background border-r border-border transition-all duration-300 ease-in-out flex-col overflow-hidden shrink-0"
+      className="hidden md:flex group sticky top-0 z-40 h-full w-20 hover:w-[284px] bg-background border-r border-border transition-all duration-300 ease-in-out flex-col overflow-hidden shrink-0"
     >
         {/* User Avatar Area (Highest Element) */}
-        <div className="border-b border-border shrink-0 bg-secondary/20 flex items-stretch md:min-h-[96px] min-h-[88px]">
+        <div className="px-2.5 py-2.5 border-b border-border shrink-0 bg-secondary/20 flex items-center md:min-h-[96px] min-h-[88px]">
           <UserAvatar />
         </div>
 
