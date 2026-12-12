@@ -193,11 +193,19 @@ export function useStreakLeaderboard(
       const isActiveToday = daysGap <= 0;
       const isStreakAlive = daysGap <= 1;
       const effectiveActiveStreak = isStreakAlive ? rec.streak : 0;
+      // Strict daily login decay on leaderboard:
+      // Anyone who missed > 1 UTC day drops back to Level 1 immediately (no stale high-level parking)
       const displayStreak =
-        sortBy === "bestStreak" ? rec.bestStreak : Math.max(1, rec.streak);
+        sortBy === "bestStreak"
+          ? rec.bestStreak
+          : isStreakAlive
+          ? Math.max(1, rec.streak)
+          : 1;
       const levelInfo = getLevelForStreak(displayStreak);
       const nextMin = levelInfo.nextLevelDays;
-      const progressPercent = nextMin
+      const progressPercent = !isStreakAlive && sortBy !== "bestStreak"
+        ? 0
+        : nextMin
         ? Math.min(
             100,
             Math.max(
@@ -210,10 +218,13 @@ export function useStreakLeaderboard(
             )
           )
         : 100;
-      const daysToNextLevel = nextMin ? Math.max(0, nextMin - displayStreak) : 0;
+      const daysToNextLevel = nextMin
+        ? Math.max(0, nextMin - (isStreakAlive ? displayStreak : 0))
+        : 0;
 
       return {
         ...rec,
+        streak: isStreakAlive || sortBy === "bestStreak" ? rec.streak : 0,
         rank: 0,
         isTied: false,
         rankInTier: 0,

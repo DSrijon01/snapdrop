@@ -304,17 +304,31 @@ export function useDailyStreak(
       const cachedProfile = walletAddress ? getLocalCachedProfile(walletAddress) : null;
 
       if (!raw) {
+        const cachedGap = cachedProfile
+          ? diffUtcDateKeys(cachedProfile.lastLoginDate, today)
+          : 0;
+        const resolvedInitStreak =
+          !cachedProfile || cachedGap > 1
+            ? 1
+            : cachedGap === 1
+            ? cachedProfile.streak + 1
+            : cachedProfile.streak;
+        const resolvedInitLevel = getLevelForStreak(resolvedInitStreak).level;
+
         const initial: StoredStreak = {
-          streak: cachedProfile?.streak || 1,
-          bestStreak: cachedProfile?.bestStreak || 1,
+          streak: resolvedInitStreak,
+          bestStreak: Math.max(cachedProfile?.bestStreak || 1, resolvedInitStreak),
           totalActiveDays: cachedProfile?.totalActiveDays || 1,
           loginPoints: cachedProfile?.loginPoints || 100,
           spendingPoints: cachedProfile?.spendingPoints || 0,
           bonusPoints: cachedProfile?.bonusPoints || 0,
-          lastLoginDate: cachedProfile?.lastLoginDate || today,
-          lastLevel: cachedProfile?.level || 1,
-          levelEvent: "none",
-          activeDates7d: pruneRolling7dDates([cachedProfile?.lastLoginDate || today], today),
+          lastLoginDate: today,
+          lastLevel: resolvedInitLevel,
+          levelEvent:
+            cachedProfile && cachedGap > 1 && cachedProfile.level > 1
+              ? "down"
+              : "none",
+          activeDates7d: pruneRolling7dDates([today], today),
           sessionsToday: 1,
           lastSessionPingAt: now,
           onChainDate: null,
@@ -458,23 +472,33 @@ export function useDailyStreak(
         if (!remote) return;
 
         setState((prev) => {
+          const remoteGap = diffUtcDateKeys(remote.lastLoginDate, todayKey);
+          // Enforce strict daily login rule even on read-only / cross-device syncs:
+          // if the user missed > 1 UTC day, they strictly reset back to Day 1 / Level 1.
+          const effectiveRemoteStreak =
+            remoteGap > 1
+              ? 1
+              : remoteGap === 1
+              ? remote.streak + 1
+              : remote.streak;
           const prevLevel = getLevelForStreak(prev.streak).level;
-          const nextLevel = getLevelForStreak(remote.streak).level;
+          const nextLevel = getLevelForStreak(effectiveRemoteStreak).level;
+          const hadHigherBeforeReset = remoteGap > 1 && remote.level > 1;
           const updated: StoredStreak = {
             ...prev,
-            streak: remote.streak,
-            bestStreak: Math.max(prev.bestStreak, remote.bestStreak),
+            streak: effectiveRemoteStreak,
+            bestStreak: Math.max(prev.bestStreak, remote.bestStreak, effectiveRemoteStreak),
             totalActiveDays: Math.max(prev.totalActiveDays, remote.totalActiveDays),
             loginPoints: Math.max(prev.loginPoints, remote.loginPoints),
             spendingPoints: remote.spendingPoints,
             bonusPoints: remote.bonusPoints,
-            lastLoginDate: remote.lastLoginDate,
+            lastLoginDate: todayKey,
             lastLevel: nextLevel,
             levelEvent:
-              nextLevel > prevLevel
-                ? "up"
-                : nextLevel < prevLevel
+              hadHigherBeforeReset || nextLevel < prevLevel
                 ? "down"
+                : nextLevel > prevLevel
+                ? "up"
                 : prev.levelEvent,
             firstSeenAt: Math.min(prev.firstSeenAt || Date.now(), remote.firstSeenAt),
           };

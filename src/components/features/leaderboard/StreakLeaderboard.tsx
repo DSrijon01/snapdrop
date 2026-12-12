@@ -173,10 +173,14 @@ function LeaderboardRow({
           {/* Title, Streak Day, Points & Days to Next Level */}
           <div className="flex items-center justify-between gap-2 text-[9px] sm:text-[10px] font-mono text-muted-foreground uppercase">
             <span className="truncate font-bold text-foreground/85">
-              {entry.levelInfo.title} • Day {entry.streak} • {entry.totalPoints.toLocaleString()} pts
+              {entry.levelInfo.title} •{" "}
+              {entry.isStreakAlive ? `Day ${entry.streak}` : "Reset (Inactive)"} •{" "}
+              {entry.totalPoints.toLocaleString()} pts
             </span>
             <span className="shrink-0">
-              {entry.levelInfo.nextLevelDays
+              {!entry.isStreakAlive
+                ? "Missed day"
+                : entry.levelInfo.nextLevelDays
                 ? `${entry.daysToNextLevel}d to L${entry.levelInfo.level + 1}`
                 : "MAX"}
             </span>
