@@ -114,13 +114,9 @@ function LeaderboardRow({
           </span>
         </div>
 
-        {/* Bot Avatar */}
+        {/* Bot Avatar (static clean white hue) */}
         <div
-          style={{
-            borderColor: `${entry.levelInfo.glowColor}88`,
-            boxShadow: `0 0 10px ${entry.levelInfo.glowColor}35`,
-          }}
-          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-background border p-1 shrink-0 relative"
+          className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-white border border-border/80 shadow-[0_0_10px_rgba(255,255,255,0.18)] p-1 shrink-0 relative"
         >
           <img
             src={`https://api.dicebear.com/7.x/bottts/svg?seed=${entry.walletAddress}&backgroundColor=transparent`}
@@ -150,7 +146,7 @@ function LeaderboardRow({
             </div>
 
             <span
-              className={`inline-flex items-center justify-center px-2 py-0.5 rounded-md text-[9px] sm:text-[10px] font-mono font-black uppercase tracking-wider shrink-0 ${entry.levelInfo.solidBadgeClass}`}
+              className={`inline-flex items-center justify-center px-2 py-0.5 rounded-sm text-[9px] sm:text-[10px] font-mono font-black uppercase tracking-wider shrink-0 ${entry.levelInfo.solidBadgeClass}`}
             >
               Level {entry.levelInfo.level}
             </span>
@@ -483,7 +479,7 @@ export function StreakLeaderboard() {
                       className="w-2 h-2 rounded-full shrink-0"
                     />
                     <span
-                      className={`px-2 py-0.5 rounded-md text-[9px] sm:text-[10px] font-mono font-black uppercase shrink-0 ${group.levelInfo.solidBadgeClass}`}
+                      className={`px-2 py-0.5 rounded-sm text-[9px] sm:text-[10px] font-mono font-black uppercase shrink-0 ${group.levelInfo.solidBadgeClass}`}
                     >
                       Level {group.level}
                     </span>

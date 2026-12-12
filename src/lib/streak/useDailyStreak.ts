@@ -30,11 +30,11 @@ export const STREAK_LEVELS: StreakLevelInfo[] = [
     title: "Rookie SS",
     minDays: 1,
     nextLevelDays: 2,
-    glowColor: "#38bdf8",
+    glowColor: "#DA291C",
     badgeClass:
-      "bg-sky-500/15 text-sky-400 border-sky-400/40 shadow-[0_0_12px_rgba(56,189,248,0.35)]",
+      "bg-[#DA291C]/15 text-[#DA291C] border-[#DA291C]/45 shadow-[0_0_12px_rgba(218,41,28,0.35)]",
     solidBadgeClass:
-      "bg-sky-500 text-white shadow-[0_0_12px_rgba(56,189,248,0.45)]",
+      "bg-[#DA291C] text-white shadow-[0_0_12px_rgba(218,41,28,0.45)]",
     perk: "Wallet profile registered & streak tracking started",
   },
   {
@@ -138,11 +138,11 @@ export const STREAK_LEVELS: StreakLevelInfo[] = [
     title: "Apex SS",
     minDays: 180,
     nextLevelDays: null,
-    glowColor: "#ff1801",
+    glowColor: "#f59e0b",
     badgeClass:
-      "bg-red-500/20 text-red-400 border-red-500/60 shadow-[0_0_20px_rgba(255,24,1,0.55)]",
+      "bg-gradient-to-r from-[#DA291C]/25 to-amber-500/25 text-amber-400 border-amber-400/70 shadow-[0_0_20px_rgba(245,158,11,0.55)]",
     solidBadgeClass:
-      "bg-[#ff1801] text-white shadow-[0_0_20px_rgba(255,24,1,0.6)]",
+      "bg-gradient-to-r from-[#DA291C] via-orange-500 to-amber-400 text-white shadow-[0_0_20px_rgba(245,158,11,0.6)]",
     perk: "Max Level 10 — Supreme Street Sync Legend",
   },
 ];

@@ -104,11 +104,7 @@ export function MobileIdentityStreakCard({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div
-              style={{
-                boxShadow: `0 0 12px ${levelInfo.glowColor}45`,
-                borderColor: `${levelInfo.glowColor}88`,
-              }}
-              className="relative w-10 h-10 rounded-full bg-background border p-1 shrink-0"
+              className="relative w-10 h-10 rounded-xl bg-white border border-border/80 shadow-[0_0_10px_rgba(255,255,255,0.18)] p-1 shrink-0"
             >
               <img
                 src={`https://api.dicebear.com/7.x/bottts/svg?seed=${walletAddress}&backgroundColor=transparent`}
@@ -131,9 +127,9 @@ export function MobileIdentityStreakCard({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {/* Solid Level Tab */}
+            {/* Boxy Level Badge */}
             <span
-              className={`inline-flex items-center justify-center px-2 py-1 rounded-lg text-[10px] font-mono font-black uppercase tracking-wider ${levelInfo.solidBadgeClass}`}
+              className={`inline-flex items-center justify-center px-2 py-1 rounded-sm text-[10px] font-mono font-black uppercase tracking-wider ${levelInfo.solidBadgeClass}`}
               title={levelInfo.title}
             >
               Level {levelInfo.level}

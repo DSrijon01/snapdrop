@@ -89,20 +89,13 @@ export function UserAvatar() {
           : "cursor-default"
       }`}
     >
-      {/* Avatar Image Wrapper with soft level-tinted rounded square frame on expand */}
+      {/* Avatar Image Wrapper with static clean white hue regardless of level */}
       <div
-        style={{
-          backgroundColor: `${levelInfo.glowColor}16`,
-          borderColor: `${levelInfo.glowColor}35`,
-        }}
-        className="relative shrink-0 w-10 h-10 rounded-xl border flex items-center justify-center p-1 transition-all duration-200 group-hover/avatar:scale-105"
+        className="relative shrink-0 w-10 h-10 rounded-xl border border-border/80 bg-white shadow-[0_0_10px_rgba(255,255,255,0.18)] flex items-center justify-center p-1 transition-all duration-200 group-hover/avatar:scale-105"
       >
         <img
           src={`https://api.dicebear.com/7.x/bottts/svg?seed=${seed}&backgroundColor=transparent`}
           alt="User Avatar"
-          style={{
-            filter: `drop-shadow(0 0 8px ${levelInfo.glowColor}88)`,
-          }}
           className="w-full h-full object-contain animate-bounce pointer-events-auto"
         />
       </div>
@@ -117,9 +110,9 @@ export function UserAvatar() {
             <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse drop-shadow-[0_0_5px_rgba(16,185,129,0.8)] shrink-0" />
           </div>
 
-          {/* Solid Level Pill */}
+          {/* Boxy Level Badge */}
           <span
-            className={`inline-flex items-center justify-center px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider shrink-0 ${levelInfo.solidBadgeClass}`}
+            className={`inline-flex items-center justify-center px-2 py-0.5 rounded-sm text-[9px] font-mono font-black uppercase tracking-wider shrink-0 ${levelInfo.solidBadgeClass}`}
             title={levelInfo.title}
           >
             Level {levelInfo.level}
