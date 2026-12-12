@@ -22,6 +22,8 @@ export type LeaderboardSortMode = "streak" | "bestStreak" | "totalLogins";
 
 export interface LeaderboardEntry extends WalletProfileRecord {
   rank: number;
+  isTied: boolean;
+  rankInTier: number;
   levelInfo: StreakLevelInfo;
   progressPercent: number;
   daysToNextLevel: number;
@@ -29,6 +31,17 @@ export interface LeaderboardEntry extends WalletProfileRecord {
   isActiveToday: boolean;
   isStreakAlive: boolean;
   isCurrentUser: boolean;
+}
+
+export interface LeaderboardTierGroup {
+  level: number;
+  levelInfo: StreakLevelInfo;
+  entries: LeaderboardEntry[];
+  count: number;
+  /** Cumulative top percentile for this tier (e.g. Top 12%), CS2-style */
+  topPercent: number;
+  containsCurrentUser: boolean;
+  currentUserIndexInTier: number;
 }
 
 export interface CurrentUserStreakOverride {
@@ -41,9 +54,11 @@ export interface CurrentUserStreakOverride {
 
 export interface StreakLeaderboardState {
   entries: LeaderboardEntry[];
+  tierGroups: LeaderboardTierGroup[];
   topThree: LeaderboardEntry[];
   currentUserEntry: LeaderboardEntry | null;
   currentUserRank: number | null;
+  currentUserTopPercent: number | null;
   totalTrackedWallets: number;
   isAtDisplayCap: boolean;
   activeTodayCount: number;
@@ -57,13 +72,14 @@ export interface StreakLeaderboardState {
 }
 
 /**
- * Free-Tier-Safe Leaderboard Hook.
+ * Free-Tier-Safe Leaderboard Hook (Phase 3: Level Grouping + Percentiles + Tie-Breaking).
  * Uses bounded one-shot `getDocs(..., limit(50))` + 5-minute TTL cache (no `onSnapshot`)
  * so Spark Free Tier reads stay minimal even under concurrent user traffic.
  */
 export function useStreakLeaderboard(
   currentUser?: CurrentUserStreakOverride | null,
-  maxResults = LEADERBOARD_MAX_LIMIT
+  maxResults = LEADERBOARD_MAX_LIMIT,
+  extraPreviewRecords?: WalletProfileRecord[]
 ): StreakLeaderboardState {
   const [rawRecords, setRawRecords] = useState<WalletProfileRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -113,7 +129,7 @@ export function useStreakLeaderboard(
     await loadProfiles(true);
   }, [loadProfiles]);
 
-  const rankedEntries = useMemo<LeaderboardEntry[]>(() => {
+  const { rankedEntries, tierGroups, currentUserTopPercent } = useMemo(() => {
     const todayKey = getUtcDateKey();
     const mergedMap = new Map<string, WalletProfileRecord>();
 
@@ -123,7 +139,16 @@ export function useStreakLeaderboard(
       }
     }
 
-    // Ensure connected user's live profile is always visible immediately
+    // Optional localhost-only in-memory preview records (never persisted)
+    if (extraPreviewRecords && extraPreviewRecords.length > 0) {
+      for (const rec of extraPreviewRecords) {
+        if (isValidSolanaAddress(rec.walletAddress) && !mergedMap.has(rec.walletAddress)) {
+          mergedMap.set(rec.walletAddress, rec);
+        }
+      }
+    }
+
+    // Ensure connected user's live profile is always reflected immediately
     if (isValidSolanaAddress(currentUser?.walletAddress)) {
       const addr = currentUser.walletAddress;
       const existing = mergedMap.get(addr);
@@ -190,6 +215,8 @@ export function useStreakLeaderboard(
       return {
         ...rec,
         rank: 0,
+        isTied: false,
+        rankInTier: 0,
         levelInfo,
         progressPercent,
         daysToNextLevel,
@@ -202,7 +229,7 @@ export function useStreakLeaderboard(
       };
     });
 
-    // Deterministic tie-breaking: Level -> Active Streak -> Total Points -> Best Streak -> Earliest OG User
+    // Deterministic order: Level -> Active Streak -> Total Points -> Best Streak -> Earliest OG User
     enriched.sort((a, b) => {
       if (sortBy === "bestStreak") {
         if (b.bestStreak !== a.bestStreak) return b.bestStreak - a.bestStreak;
@@ -231,11 +258,74 @@ export function useStreakLeaderboard(
       return a.firstSeenAt - b.firstSeenAt;
     });
 
-    return enriched.map((entry, idx) => ({
-      ...entry,
-      rank: idx + 1,
-    }));
-  }, [rawRecords, currentUser, sortBy]);
+    // Standard competition ranking (1, 2, 2, 4) for exact score ties while keeping stable OG order
+    const tieKey = (e: LeaderboardEntry) =>
+      `${e.levelInfo.level}:${e.effectiveActiveStreak}:${e.totalPoints}:${e.bestStreak}`;
+
+    const tieCounts = new Map<string, number>();
+    for (const e of enriched) {
+      const k = tieKey(e);
+      tieCounts.set(k, (tieCounts.get(k) || 0) + 1);
+    }
+
+    let prevKey = "";
+    let prevRank = 1;
+    const finalEntries: LeaderboardEntry[] = enriched.map((entry, idx) => {
+      const k = tieKey(entry);
+      const rank = idx === 0 ? 1 : k === prevKey ? prevRank : idx + 1;
+      prevKey = k;
+      prevRank = rank;
+      return {
+        ...entry,
+        rank,
+        isTied: (tieCounts.get(k) || 0) > 1,
+      };
+    });
+
+    // Group entries into Level tiers (Level 10 down to Level 1) with cumulative Top %
+    const groupsByLevel = new Map<number, LeaderboardEntry[]>();
+    for (const entry of finalEntries) {
+      const lvl = entry.levelInfo.level;
+      const list = groupsByLevel.get(lvl) || [];
+      list.push(entry);
+      groupsByLevel.set(lvl, list);
+    }
+
+    const total = finalEntries.length || 1;
+    const sortedLevels = Array.from(groupsByLevel.keys()).sort((a, b) => b - a);
+    let cumulativeCount = 0;
+
+    const groups: LeaderboardTierGroup[] = sortedLevels.map((lvl) => {
+      const tierEntries = (groupsByLevel.get(lvl) || []).map((entry, idx) => ({
+        ...entry,
+        rankInTier: idx + 1,
+      }));
+      cumulativeCount += tierEntries.length;
+      const topPercent = Math.min(100, Math.max(1, Math.ceil((cumulativeCount / total) * 100)));
+      const currentUserIndexInTier = tierEntries.findIndex((e) => e.isCurrentUser);
+
+      return {
+        level: lvl,
+        levelInfo: tierEntries[0].levelInfo,
+        entries: tierEntries,
+        count: tierEntries.length,
+        topPercent,
+        containsCurrentUser: currentUserIndexInTier !== -1,
+        currentUserIndexInTier,
+      };
+    });
+
+    const userEntry = finalEntries.find((e) => e.isCurrentUser);
+    const userTopPercent = userEntry
+      ? Math.min(100, Math.max(1, Math.ceil((userEntry.rank / total) * 100)))
+      : null;
+
+    return {
+      rankedEntries: finalEntries,
+      tierGroups: groups,
+      currentUserTopPercent: userTopPercent,
+    };
+  }, [rawRecords, extraPreviewRecords, currentUser, sortBy]);
 
   const currentUserEntry = useMemo(
     () => rankedEntries.find((e) => e.isCurrentUser) || null,
@@ -249,9 +339,11 @@ export function useStreakLeaderboard(
 
   return {
     entries: rankedEntries,
+    tierGroups,
     topThree: rankedEntries.slice(0, 3),
     currentUserEntry,
     currentUserRank: currentUserEntry?.rank ?? null,
+    currentUserTopPercent,
     totalTrackedWallets: rankedEntries.length,
     isAtDisplayCap: rankedEntries.length >= LEADERBOARD_MAX_LIMIT,
     activeTodayCount,
