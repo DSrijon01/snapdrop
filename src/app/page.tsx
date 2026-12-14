@@ -178,57 +178,54 @@ function StreetSyncContent() {
 
         <div className="flex-1 flex flex-col relative overflow-hidden">
             <div className="animate-in fade-in duration-500">
-                {activeTab === 'stream' ? (
-                    <div className="container mx-auto px-4 py-4 space-y-4">
-                        <section>
-                            <StackedNFTGallery />
-                        </section>
+                {/* Keep Buy and List NFTs mounted across in-page tab switches so Exclusive Drops & Stream never reset */}
+                <div className={activeTab === 'stream' ? 'container mx-auto px-4 py-4 space-y-4' : 'hidden'}>
+                    <section>
+                        <StackedNFTGallery isPaused={activeTab !== 'stream'} />
+                    </section>
 
-                        <section>
-                            <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-4 border-b border-border/60 pb-3 gap-4 font-display">
-                                <h3 className="text-xl font-bold text-foreground flex items-center gap-2 font-display uppercase tracking-tight">
-                                    <span className="w-1.5 h-6 bg-primary rounded-full"/>
-                                    Your Stream
-                                </h3>
-                                
-                                <div className="flex bg-muted p-1 rounded-xl border border-border">
-                                    <button
-                                        onClick={() => setSubTab('nfts')}
-                                        className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all uppercase tracking-wide font-display ${
-                                            subTab === 'nfts'
-                                                ? 'bg-background text-foreground shadow-sm'
-                                                : 'text-muted-foreground hover:text-foreground'
-                                        }`}
-                                    >
-                                        My NFTs
-                                    </button>
-                                    <button
-                                        onClick={() => setSubTab('tokens')}
-                                        className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all uppercase tracking-wide font-display ${
-                                            subTab === 'tokens'
-                                                ? 'bg-background text-foreground shadow-sm'
-                                                : 'text-muted-foreground hover:text-foreground'
-                                        }`}
-                                    >
-                                        My Tokens / Portfolio
-                                    </button>
-                                </div>
-                            </div>
+                    <section>
+                        <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-4 border-b border-border/60 pb-3 gap-4 font-display">
+                            <h3 className="text-xl font-bold text-foreground flex items-center gap-2 font-display uppercase tracking-tight">
+                                <span className="w-1.5 h-6 bg-primary rounded-full"/>
+                                Your Stream
+                            </h3>
                             
-                            {subTab === 'nfts' ? (
-                                <NFTGallery refreshTrigger={refreshTrigger} />
-                            ) : (
-                                <TokensGallery refreshTrigger={refreshTrigger} />
-                            )}
-                        </section>
-                    </div>
-                ) : activeTab === 'marketplace' ? (
-                    <Marketplace displayMode="real" />
-                ) : activeTab === 'sell-tokens' ? (
-                    <SellTokens />
-                ) : (
-                    <ForSale />
-                )}
+                            <div className="flex bg-muted p-1 rounded-xl border border-border">
+                                <button
+                                    onClick={() => setSubTab('nfts')}
+                                    className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all uppercase tracking-wide font-display ${
+                                        subTab === 'nfts'
+                                            ? 'bg-background text-foreground shadow-sm'
+                                            : 'text-muted-foreground hover:text-foreground'
+                                    }`}
+                                >
+                                    My NFTs
+                                </button>
+                                <button
+                                    onClick={() => setSubTab('tokens')}
+                                    className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all uppercase tracking-wide font-display ${
+                                        subTab === 'tokens'
+                                            ? 'bg-background text-foreground shadow-sm'
+                                            : 'text-muted-foreground hover:text-foreground'
+                                    }`}
+                                >
+                                    My Tokens / Portfolio
+                                </button>
+                            </div>
+                        </div>
+                        
+                        {subTab === 'nfts' ? (
+                            <NFTGallery refreshTrigger={refreshTrigger} />
+                        ) : (
+                            <TokensGallery refreshTrigger={refreshTrigger} />
+                        )}
+                    </section>
+                </div>
+
+                {activeTab === 'marketplace' && <Marketplace displayMode="real" />}
+                {activeTab === 'sell-tokens' && <SellTokens />}
+                {activeTab === 'for-sale' && <ForSale />}
             </div>
         </div>
 

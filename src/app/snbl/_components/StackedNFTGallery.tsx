@@ -9,10 +9,10 @@ import { walletAdapterIdentity } from "@metaplex-foundation/umi-signer-wallet-ad
 import { fetchCandyMachine, mintV2, mplCandyMachine, fetchCandyGuard } from "@metaplex-foundation/mpl-candy-machine";
 import { publicKey as umiPublicKey, transactionBuilder, generateSigner } from "@metaplex-foundation/umi";
 import { setComputeUnitLimit, setComputeUnitPrice } from "@metaplex-foundation/mpl-toolbox";
-import { PublicKey, SystemProgram, ComputeBudgetProgram as SolanaComputeBudgetProgram, Transaction } from "@solana/web3.js";
+import { PublicKey, SystemProgram, ComputeBudgetProgram as SolanaComputeBudgetProgram, Transaction, Connection } from "@solana/web3.js";
 import { withSolanaRetry, parseSolanaErrorMessage, confirmTransactionRobust } from "@/utils/solanaRetry";
 import bs58 from "bs58";
-import { useSsNftGallery } from '@/hooks/useSsNftGallery';
+import { useSsNftGallery, SS_NFT_GALLERY_PROGRAM_ID } from '@/hooks/useSsNftGallery';
 import { getAssociatedTokenAddress, createAssociatedTokenAccountInstruction, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID } from '@solana/spl-token';
 import { fetchDigitalAsset, mplTokenMetadata } from "@metaplex-foundation/mpl-token-metadata";
 import { getTokenMetadataWithCache, metadataCache } from "@/hooks/useTokenMetadata";
@@ -55,11 +55,55 @@ let lastVaultSyncAt = 0;
 let lastLocalSyncAt = 0;
 let hasSyncedVaultOnce = false;
 let inFlightVaultFetch: Promise<CarouselItem[] | null> | null = null;
+let inFlightVaultStartedAt = 0;
 const VAULT_CACHE_TTL_MS = 30_000;
+const VAULT_INFLIGHT_STALE_MS = 14_000;
+const VAULT_RPC_TIMEOUT_MS = 8_500;
 const VAULT_STORAGE_CACHE_KEY = "streetsync_vault_cards_cache_v1";
 const VAULT_STORAGE_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24h stale-while-revalidate window
 const METADATA_BATCH_SIZE = 4;
 const METAPLEX_METADATA_PROGRAM_ID = new PublicKey("metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s");
+const GALLERY_LISTING_DISCRIMINATOR_B58 = bs58.encode(
+    Uint8Array.from([168, 146, 86, 24, 82, 187, 22, 113])
+);
+const FALLBACK_DEVNET_RPC = "https://api.devnet.solana.com";
+
+function withRpcTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const timeoutPromise = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timed out after ${timeoutMs}ms`)), timeoutMs);
+    });
+    return Promise.race([promise, timeoutPromise]).finally(() => {
+        if (timer) clearTimeout(timer);
+    });
+}
+
+interface RawVaultListing {
+    admin: PublicKey;
+    mint: PublicKey;
+    priceLamports: number;
+}
+
+/**
+ * Decodes an 81-byte GalleryListing account directly from raw getProgramAccounts bytes
+ * (8-byte discriminator + 32-byte admin + 32-byte mint + 8-byte u64 LE price + 1-byte bump).
+ * Allows zero-dependency fallback RPC queries if Helius stalls after a 30-min idle timeout.
+ */
+function decodeGalleryListingRaw(rawData: Uint8Array): RawVaultListing | null {
+    try {
+        const bytes = rawData instanceof Uint8Array ? rawData : new Uint8Array(rawData);
+        if (bytes.length < 80) return null;
+        const admin = new PublicKey(bytes.subarray(8, 40));
+        const mint = new PublicKey(bytes.subarray(40, 72));
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        const low = view.getUint32(72, true);
+        const high = view.getUint32(76, true);
+        const priceLamports = high * 4294967296 + low;
+        return { admin, mint, priceLamports };
+    } catch {
+        return null;
+    }
+}
 
 function isRealHttpImageUrl(url?: string | null): boolean {
     return Boolean(url && !url.startsWith("data:image/svg+xml"));
@@ -179,7 +223,7 @@ const getDisplayOffset = (index: number, currIndex: number, total: number) => {
     return displayOffset;
 };
 
-export const StackedNFTGallery = () => {
+export const StackedNFTGallery = ({ isPaused = false }: { isPaused?: boolean } = {}) => {
     const { connection } = useConnection();
     const wallet = useWallet();
     const walletKeyStr = wallet.publicKey?.toBase58() ?? null;
@@ -188,6 +232,7 @@ export const StackedNFTGallery = () => {
     const [isLoadingDrops, setIsLoadingDrops] = useState<boolean>(
         () => !hasSyncedVaultOnce && cachedCombinedCards.length === 0
     );
+    const [isSyncingVault, setIsSyncingVault] = useState(false);
     const [currentIndex, setCurrentIndex] = useState(0);
     const prevCurrentIndexRef = useRef(currentIndex);
     useEffect(() => {
@@ -334,6 +379,56 @@ export const StackedNFTGallery = () => {
             }
         };
 
+        const fetchRawListingsFromRpc = async (
+            rpcConn: Connection,
+            useAnchorPrimary: boolean
+        ): Promise<RawVaultListing[]> => {
+            if (useAnchorPrimary) {
+                const anchorListings = await withRpcTimeout(
+                    withSolanaRetry(
+                        () => readOnlyProgram.account.galleryListing.all(),
+                        2,
+                        700
+                    ),
+                    VAULT_RPC_TIMEOUT_MS,
+                    "Primary vault listings"
+                );
+                return anchorListings.map((l: any) => ({
+                    admin: l.account.admin as PublicKey,
+                    mint: l.account.mint as PublicKey,
+                    priceLamports: l.account.price.toNumber(),
+                }));
+            }
+
+            const rawAccounts = await withRpcTimeout(
+                withSolanaRetry(
+                    () =>
+                        rpcConn.getProgramAccounts(SS_NFT_GALLERY_PROGRAM_ID, {
+                            commitment: "confirmed",
+                            filters: [
+                                {
+                                    memcmp: {
+                                        offset: 0,
+                                        bytes: GALLERY_LISTING_DISCRIMINATOR_B58,
+                                    },
+                                },
+                            ],
+                        }),
+                    2,
+                    800
+                ),
+                VAULT_RPC_TIMEOUT_MS,
+                "Fallback Devnet vault listings"
+            );
+
+            const decoded: RawVaultListing[] = [];
+            for (const item of rawAccounts) {
+                const parsed = decodeGalleryListingRaw(item.account.data);
+                if (parsed) decoded.push(parsed);
+            }
+            return decoded;
+        };
+
         const fetchOnChainListings = async (force = false): Promise<CarouselItem[] | null> => {
             if (
                 !force &&
@@ -344,18 +439,44 @@ export const StackedNFTGallery = () => {
                 return cachedOnChainCards;
             }
 
+            // Expire wedged in-flight promises (e.g. dead TCP socket after 30-min session idle)
+            if (inFlightVaultFetch && Date.now() - inFlightVaultStartedAt > VAULT_INFLIGHT_STALE_MS) {
+                inFlightVaultFetch = null;
+                inFlightVaultStartedAt = 0;
+            }
+
             if (inFlightVaultFetch) {
                 return inFlightVaultFetch;
             }
 
             const run = (async (): Promise<CarouselItem[] | null> => {
+                if (isMounted) setIsSyncingVault(true);
                 try {
-                    // Phase 1A: Single RPC call to fetch all vaulted gallery listings (with iOS retry support)
-                    const listings = await withSolanaRetry(
-                        () => readOnlyProgram.account.galleryListing.all(),
-                        4,
-                        900
-                    );
+                    // Phase 1A: Try primary Helius RPC with strict timeout; automatically fail over
+                    // to Solana public Devnet RPC if Helius stalls after idle / session timeout.
+                    let activeConn: Connection = connection;
+                    let listings: RawVaultListing[] = [];
+                    let usedFallback = false;
+
+                    try {
+                        listings = await fetchRawListingsFromRpc(connection, true);
+                        // Guard against a transient primary-RPC empty response when we know vault cards exist
+                        if (listings.length === 0 && cachedOnChainCards.length > 0) {
+                            const fallbackConn = new Connection(FALLBACK_DEVNET_RPC, "confirmed");
+                            const fallbackListings = await fetchRawListingsFromRpc(fallbackConn, false);
+                            if (fallbackListings.length > 0) {
+                                listings = fallbackListings;
+                                activeConn = fallbackConn;
+                                usedFallback = true;
+                            }
+                        }
+                    } catch (primaryErr) {
+                        console.warn("[StackedNFTGallery] Primary RPC failed/timed out, failing over to public Devnet RPC:", primaryErr);
+                        const fallbackConn = new Connection(FALLBACK_DEVNET_RPC, "confirmed");
+                        listings = await fetchRawListingsFromRpc(fallbackConn, false);
+                        activeConn = fallbackConn;
+                        usedFallback = true;
+                    }
 
                     if (listings.length === 0) {
                         cachedOnChainCards = [];
@@ -376,36 +497,52 @@ export const StackedNFTGallery = () => {
                     }
 
                     // Phase 1B: Single batched getMultipleAccountsInfo RPC call for ALL Metaplex Metadata PDAs
-                    const metadataPdas = listings.map((listing: any) => {
-                        const mintPubkey = listing.account.mint as PublicKey;
-                        return PublicKey.findProgramAddressSync(
+                    const metadataPdas = listings.map((listing) =>
+                        PublicKey.findProgramAddressSync(
                             [
                                 Buffer.from("metadata"),
                                 METAPLEX_METADATA_PROGRAM_ID.toBuffer(),
-                                mintPubkey.toBuffer(),
+                                listing.mint.toBuffer(),
                             ],
                             METAPLEX_METADATA_PROGRAM_ID
-                        )[0];
-                    });
+                        )[0]
+                    );
 
-                    const metaAccountInfos: Array<any> = [];
-                    for (let i = 0; i < metadataPdas.length; i += 100) {
-                        const chunk = metadataPdas.slice(i, i + 100);
-                        const infos = await withSolanaRetry(
-                            () => connection.getMultipleAccountsInfo(chunk),
-                            3,
-                            900
-                        );
-                        metaAccountInfos.push(...infos);
+                    const fetchMetaAccounts = async (conn: Connection) => {
+                        const infosAll: Array<any> = [];
+                        for (let i = 0; i < metadataPdas.length; i += 100) {
+                            const chunk = metadataPdas.slice(i, i + 100);
+                            const infos = await withRpcTimeout(
+                                withSolanaRetry(() => conn.getMultipleAccountsInfo(chunk), 2, 700),
+                                VAULT_RPC_TIMEOUT_MS,
+                                "Batched vault metadata"
+                            );
+                            infosAll.push(...infos);
+                        }
+                        return infosAll;
+                    };
+
+                    let metaAccountInfos: Array<any> = [];
+                    try {
+                        metaAccountInfos = await fetchMetaAccounts(activeConn);
+                    } catch (metaErr) {
+                        if (!usedFallback) {
+                            console.warn("[StackedNFTGallery] Primary metadata batch failed, failing over:", metaErr);
+                            const fallbackConn = new Connection(FALLBACK_DEVNET_RPC, "confirmed");
+                            metaAccountInfos = await fetchMetaAccounts(fallbackConn);
+                            activeConn = fallbackConn;
+                        } else {
+                            throw metaErr;
+                        }
                     }
 
                     const groupedListings = new Map<string, CarouselItem>();
                     const pendingJsonMints: Array<{ mintStr: string; uri: string; title: string; symbol: string }> = [];
-                    const nonMetaplexListings: Array<{ listing: any }> = [];
+                    const nonMetaplexListings: Array<{ listing: RawVaultListing }> = [];
 
-                    listings.forEach((listing: any, idx: number) => {
+                    listings.forEach((listing, idx: number) => {
                         try {
-                            const mintPubkey = listing.account.mint as PublicKey;
+                            const mintPubkey = listing.mint;
                             const mintStr = mintPubkey.toBase58();
                             const accountInfo = metaAccountInfos[idx];
                             const decoded = accountInfo?.data
@@ -434,13 +571,13 @@ export const StackedNFTGallery = () => {
                                 });
                             }
 
-                            const adminStr = listing.account.admin.toBase58();
+                            const adminStr = listing.admin.toBase58();
                             const baseName = title.split("#")[0].trim() || "Treasury";
                             const groupId = `${adminStr}-${baseName}`;
 
                             const nftDetail: NFTDetail = {
                                 image: imageUrl,
-                                price: listing.account.price.toNumber() / 1e9,
+                                price: listing.priceLamports / 1e9,
                                 mintAddress: mintStr,
                                 name: title,
                             };
@@ -471,16 +608,16 @@ export const StackedNFTGallery = () => {
                         await Promise.allSettled(
                             nonMetaplexListings.map(async ({ listing }) => {
                                 try {
-                                    const mintPubkey = listing.account.mint as PublicKey;
-                                    const meta = await getTokenMetadataWithCache(mintPubkey, connection, readOnlyUmi);
+                                    const mintPubkey = listing.mint;
+                                    const meta = await getTokenMetadataWithCache(mintPubkey, activeConn, readOnlyUmi);
                                     const title = meta?.name || "Treasury NFT";
                                     const imageUrl = resolveNftImageUrl(meta?.image, title);
-                                    const adminStr = listing.account.admin.toBase58();
+                                    const adminStr = listing.admin.toBase58();
                                     const baseName = title.split("#")[0].trim() || "Treasury";
                                     const groupId = `${adminStr}-${baseName}`;
                                     const nftDetail: NFTDetail = {
                                         image: imageUrl,
-                                        price: listing.account.price.toNumber() / 1e9,
+                                        price: listing.priceLamports / 1e9,
                                         mintAddress: mintPubkey.toBase58(),
                                         name: title,
                                     };
@@ -501,13 +638,18 @@ export const StackedNFTGallery = () => {
                                         });
                                     }
                                 } catch (e) {
-                                    console.error("Failed fallback metadata for mint", listing.account.mint.toBase58(), e);
+                                    console.error("Failed fallback metadata for mint", listing.mint.toBase58(), e);
                                 }
                             })
                         );
                     }
 
                     const result = Array.from(groupedListings.values());
+                    // Guard: if listings existed on-chain (>0) but every decode failed, treat as transient error
+                    if (result.length === 0 && listings.length > 0) {
+                        return null;
+                    }
+
                     cachedOnChainCards = result;
                     lastVaultSyncAt = Date.now();
                     hasSyncedVaultOnce = true;
@@ -524,10 +666,13 @@ export const StackedNFTGallery = () => {
                     return null;
                 } finally {
                     inFlightVaultFetch = null;
+                    inFlightVaultStartedAt = 0;
+                    if (isMounted) setIsSyncingVault(false);
                 }
             })();
 
             inFlightVaultFetch = run;
+            inFlightVaultStartedAt = Date.now();
             return run;
         };
 
@@ -689,7 +834,7 @@ export const StackedNFTGallery = () => {
             window.removeEventListener("pageshow", handlePageShow);
             window.removeEventListener("online", handleOnline);
         };
-    }, [readOnlyProgram, readOnlyUmi, connection]);
+    }, [readOnlyProgram, readOnlyUmi, connection, walletKeyStr]);
 
     // Reset currentIndex if it's out of bounds or NaN
     useEffect(() => {
@@ -700,9 +845,9 @@ export const StackedNFTGallery = () => {
         }
     }, [cards.length, currentIndex]);
 
-    // Slideshow Effect
+    // Slideshow Effect (pauses cleanly when another hub tab is active)
     useEffect(() => {
-        if (expandedCard || cards.length <= 1) return;
+        if (expandedCard || isPaused || cards.length <= 1) return;
         const interval = setInterval(() => {
             setCurrentIndex((prev) => {
                 const nextVal = (prev + 1) % cards.length;
@@ -710,7 +855,7 @@ export const StackedNFTGallery = () => {
             });
         }, 4000);
         return () => clearInterval(interval);
-    }, [cards.length, expandedCard]);
+    }, [cards.length, expandedCard, isPaused]);
 
     const recordPurchaseSuccess = (pending: any, signature: string) => {
         try {
@@ -1228,7 +1373,7 @@ export const StackedNFTGallery = () => {
             </div>
 
             {/* Pagination / Navigation dots */}
-            {cards.length > 1 && (
+            {cards.length > 1 ? (
                 <div className="flex items-center gap-1.5 mt-4 z-10 max-w-full overflow-x-auto no-scrollbar px-4 py-1">
                     {cards.map((_, idx) => (
                         <button
@@ -1238,7 +1383,16 @@ export const StackedNFTGallery = () => {
                         />
                     ))}
                 </div>
-            )}
+            ) : cards.length === 1 && cards[0]?.type === "candymachine" ? (
+                <button
+                    type="button"
+                    onClick={() => window.dispatchEvent(new Event("gallery_updated"))}
+                    disabled={isSyncingVault}
+                    className="mt-3 z-10 text-[10px] font-mono uppercase tracking-wider text-muted-foreground hover:text-primary transition-colors px-3 py-1 rounded-full border border-border/60 bg-background/60 cursor-pointer disabled:opacity-50"
+                >
+                    {isSyncingVault ? "Syncing Vault Drops..." : "Refresh Vault Drops"}
+                </button>
+            ) : null}
 
             {/* Expanded Modal */}
             {typeof document !== 'undefined' && createPortal(
