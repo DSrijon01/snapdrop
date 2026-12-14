@@ -13,6 +13,7 @@ import { NFT3DViewer } from "./NFT3DViewer";
 import { X, CheckCircle, Copy, ExternalLink, Box } from "lucide-react";
 import { checkSolBalance } from "@/utils/balanceCheck";
 import { savePendingAction, recordActionSuccess, clearPendingAction, resumePendingTransactions } from "@/utils/pendingTransactions";
+import { SSLoader } from "@/components/global/theme-logo/SSLoader";
 import bs58 from "bs58";
 
 const NFT3DGallery = dynamic(
@@ -298,9 +299,8 @@ export const ForSale: FC = () => {
 
     if (isLoading) {
          return (
-             <div className="container mx-auto p-20 flex flex-col items-center justify-center min-h-[40vh] animate-pulse">
-                 <div className="w-16 h-16 bg-muted rounded-full mb-4"></div>
-                 <h3 className="text-xl font-bold text-muted-foreground font-display">Syncing Blockchain...</h3>
+             <div className="container mx-auto p-12 md:p-20 flex flex-col items-center justify-center min-h-[50vh] select-none animate-in fade-in duration-300">
+                 <SSLoader mode="auto" size={110} label />
              </div>
          );
     }
