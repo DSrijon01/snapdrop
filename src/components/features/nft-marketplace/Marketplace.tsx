@@ -12,6 +12,7 @@ import { ExtensionType } from "@solana/spl-token";
 import { LAMPORTS_PER_SOL } from "@solana/web3.js";
 import { resolveNftImageUrl, handleImageFallback } from "@/utils/nftImageResolver";
 import { resumePendingTransactions } from "@/utils/pendingTransactions";
+import { SSLoader } from "@/components/global/theme-logo/SSLoader";
 import { LayoutGrid, List } from "lucide-react";
 
 const MarketplaceItem = ({ item, onClick }: { item: any, onClick: () => void }) => {
@@ -169,7 +170,11 @@ export const Marketplace: FC<MarketplaceProps> = () => {
     });
 
     if (loading && allItems.length === 0) {
-        return <div className="text-center p-10">Loading Launchpad...</div>;
+        return (
+            <div className="container mx-auto p-12 md:p-20 flex flex-col items-center justify-center min-h-[50vh] select-none animate-in fade-in duration-300">
+                <SSLoader mode="auto" size={110} label />
+            </div>
+        );
     }
 
     return (

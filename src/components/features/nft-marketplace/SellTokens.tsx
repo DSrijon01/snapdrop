@@ -13,6 +13,7 @@ import { PublicKey } from "@solana/web3.js";
 import { HELIUS_DEVNET_RPC } from "@/utils/solanaRpc";
 import { resolveNftImageUrl, handleImageFallback } from "@/utils/nftImageResolver";
 import { LayoutGrid, List } from "lucide-react";
+import { SSLoader } from "@/components/global/theme-logo/SSLoader";
 import { 
     savePendingAction, 
     recordActionSuccess, 
@@ -392,7 +393,11 @@ export const SellTokens: FC = () => {
     );
 
     if (loading && tokenListings.length === 0) {
-        return <div className="text-center p-10 text-muted-foreground">Loading active listings...</div>;
+        return (
+            <div className="container mx-auto p-12 md:p-20 flex flex-col items-center justify-center min-h-[50vh] select-none animate-in fade-in duration-300">
+                <SSLoader mode="auto" size={110} label />
+            </div>
+        );
     }
 
     return (
