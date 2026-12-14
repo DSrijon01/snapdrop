@@ -70,7 +70,7 @@ export function WalletActivityTracker() {
     if (peekSessionExpiredNotice()) {
       bootExpiryToastShown = true;
       window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
-      toast("Session expired after 30 min of inactivity. Reconnect your wallet to continue.", {
+      toast("Session timed out. Reconnect to resume.", {
         id: "session-timeout-toast",
         icon: "⏱️",
         duration: 6000,
@@ -113,7 +113,7 @@ export function WalletActivityTracker() {
         } catch {}
 
         if (showNotice) {
-          toast("Session expired after 30 min of inactivity. Reconnect your wallet to continue.", {
+          toast("Session timed out. Reconnect to resume.", {
             id: "session-timeout-toast",
             icon: "⏱️",
             duration: 6000,
