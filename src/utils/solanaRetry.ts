@@ -76,10 +76,20 @@ export async function withSolanaRetry<T>(
                                      errorStr.includes("block height exceeded") ||
                                      isTimeout;
             const isNetworkIssue = errorStr.includes("failed to fetch") ||
+                                   errorStr.includes("load failed") ||
+                                   errorStr.includes("network connection was lost") ||
+                                   errorStr.includes("internet connection appears to be offline") ||
                                    errorStr.includes("err_name_not_resolved") ||
                                    errorStr.includes("network error") ||
+                                   errorStr.includes("networkerror") ||
                                    errorStr.includes("fetch failed") ||
-                                   errorStr.includes("connection refused");
+                                   errorStr.includes("connection refused") ||
+                                   errorStr.includes("aborterror") ||
+                                   errorStr.includes("timed out") ||
+                                   errorStr.includes("socket hang up") ||
+                                   errorStr.includes("502") ||
+                                   errorStr.includes("503") ||
+                                   errorStr.includes("504");
 
             if ((isRateLimit || isBlockhashIssue || isNetworkIssue) && attempt <= maxRetries) {
                 const delay = baseDelayMs * Math.pow(2, attempt - 1) + Math.floor(Math.random() * 400);

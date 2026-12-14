@@ -174,12 +174,22 @@ function markUriAsDead(uri: string) {
   }
 }
 
+function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  // Compatible with all iOS Safari / Chrome WebKit versions (AbortSignal.timeout can throw on older iOS)
+  if (typeof AbortController === "undefined") {
+    return fetch(url, init);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(url, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+}
+
 /**
- * Fetches JSON metadata with ultra-fast parallel gateway racing and negative caching.
- * Races candidate gateways concurrently with a 1500ms timeout rather than sequential loops,
- * transforming 15-20s stalls into sub-second or 0ms instant resolutions.
+ * Fetches JSON metadata with parallel gateway racing and safe 404 negative caching.
+ * Uses a mobile-friendly timeout (3500ms default) and ONLY marks a URI as dead when
+ * gateways explicitly return 404/410 (never on transient mobile cellular timeouts).
  */
-export async function fetchJsonWithGatewayFailover(rawUri: string, timeoutMs: number = 1500): Promise<any> {
+export async function fetchJsonWithGatewayFailover(rawUri: string, timeoutMs: number = 3500): Promise<any> {
   const cleanedUri = sanitizeSolanaString(rawUri);
   if (!cleanedUri) return null;
 
@@ -188,7 +198,7 @@ export async function fetchJsonWithGatewayFailover(rawUri: string, timeoutMs: nu
     return jsonMetadataCache.get(cleanedUri);
   }
 
-  // 2. Negative cache check: If known dead/pruned, return null immediately (0ms)
+  // 2. Negative cache check: If known dead/pruned (confirmed 404/410), return null immediately (0ms)
   if (deadUriSet.has(cleanedUri)) {
     return null;
   }
@@ -216,12 +226,19 @@ export async function fetchJsonWithGatewayFailover(rawUri: string, timeoutMs: nu
   }
 
   // Parallel racing across candidate gateways
+  let definitiveNotFoundCount = 0;
+  const targets = candidateUrls.slice(0, 4);
   try {
-    const fetchPromises = candidateUrls.slice(0, 4).map(async (url) => {
-      const res = await fetch(url, {
-        signal: AbortSignal.timeout(timeoutMs),
-        headers: { Accept: "application/json" },
-      });
+    const fetchPromises = targets.map(async (url) => {
+      const res = await fetchWithTimeout(
+        url,
+        { headers: { Accept: "application/json" } },
+        timeoutMs
+      );
+      if (res.status === 404 || res.status === 410) {
+        definitiveNotFoundCount++;
+        throw new Error(`HTTP ${res.status}`);
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (!data || typeof data !== "object") throw new Error("Invalid JSON");
@@ -234,8 +251,11 @@ export async function fetchJsonWithGatewayFailover(rawUri: string, timeoutMs: nu
       return result;
     }
   } catch {
-    // All gateways failed or timed out — mark URI as dead
-    markUriAsDead(cleanedUri);
+    // Only permanently cache as dead if gateways explicitly confirmed 404/410 (pruned devnet Irys file).
+    // Never poison mobile sessions when cellular connections momentarily time out.
+    if (definitiveNotFoundCount >= Math.max(2, targets.length - 1)) {
+      markUriAsDead(cleanedUri);
+    }
   }
 
   return null;

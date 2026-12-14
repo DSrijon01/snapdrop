@@ -15,8 +15,8 @@ import bs58 from "bs58";
 import { useSsNftGallery } from '@/hooks/useSsNftGallery';
 import { getAssociatedTokenAddress, createAssociatedTokenAccountInstruction, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID } from '@solana/spl-token';
 import { fetchDigitalAsset, mplTokenMetadata } from "@metaplex-foundation/mpl-token-metadata";
-import { getTokenMetadataWithCache } from "@/hooks/useTokenMetadata";
-import { resolveNftImageUrl, getFallbackImage, handleImageFallback } from "@/utils/nftImageResolver";
+import { getTokenMetadataWithCache, metadataCache } from "@/hooks/useTokenMetadata";
+import { resolveNftImageUrl, getFallbackImage, handleImageFallback, fetchJsonWithGatewayFailover } from "@/utils/nftImageResolver";
 import { NFT3DViewer } from "@/components/features/nft-marketplace/NFT3DViewer";
 import { SSLoader } from "@/components/global/theme-logo/SSLoader";
 import { Box, Sparkles, ShieldCheck, Check, Layers, Info, X, Zap, ExternalLink, Copy, ArrowRight, ArrowLeft } from "lucide-react";
@@ -46,8 +46,8 @@ export interface CarouselItem {
 
 const initialCards: CarouselItem[] = [];
 
-// Module-level cache survives Next.js client-side route navigation (e.g. /market-data -> /)
-// so vaulted On-Chain Treasury Stacks render instantaneously without requiring a browser refresh.
+// Module-level + persistent localStorage cache survives BOTH client-side route switches
+// (/market-data -> /) AND iOS Safari/Chrome tab reloads or Phantom mobile deep-link returns.
 let cachedOnChainCards: CarouselItem[] = [];
 let cachedLocalCards: CarouselItem[] = [];
 let cachedCombinedCards: CarouselItem[] = [];
@@ -56,7 +56,119 @@ let lastLocalSyncAt = 0;
 let hasSyncedVaultOnce = false;
 let inFlightVaultFetch: Promise<CarouselItem[] | null> | null = null;
 const VAULT_CACHE_TTL_MS = 30_000;
+const VAULT_STORAGE_CACHE_KEY = "streetsync_vault_cards_cache_v1";
+const VAULT_STORAGE_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24h stale-while-revalidate window
 const METADATA_BATCH_SIZE = 4;
+const METAPLEX_METADATA_PROGRAM_ID = new PublicKey("metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s");
+
+function isRealHttpImageUrl(url?: string | null): boolean {
+    return Boolean(url && !url.startsWith("data:image/svg+xml"));
+}
+
+function hydratePersistedCard(card: CarouselItem): CarouselItem {
+    const nfts = card.nfts?.map((n) => ({
+        ...n,
+        image: resolveNftImageUrl(n.image, n.name || card.title),
+    }));
+    const images = (card.images || []).map((img, i) =>
+        resolveNftImageUrl(img, nfts?.[i]?.name || card.title)
+    );
+    return {
+        ...card,
+        images: images.length > 0 ? images : [getFallbackImage(card.title, card.id)],
+        nfts,
+    };
+}
+
+function readPersistedVaultCards(): CarouselItem[] {
+    if (typeof window === "undefined") return [];
+    try {
+        const raw = localStorage.getItem(VAULT_STORAGE_CACHE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw) as { updatedAt?: number; cards?: CarouselItem[] };
+        if (
+            !parsed ||
+            !Array.isArray(parsed.cards) ||
+            parsed.cards.length === 0 ||
+            (typeof parsed.updatedAt === "number" && Date.now() - parsed.updatedAt > VAULT_STORAGE_MAX_AGE_MS)
+        ) {
+            return [];
+        }
+        return parsed.cards.map(hydratePersistedCard);
+    } catch {
+        return [];
+    }
+}
+
+function writePersistedVaultCards(vaultCards: CarouselItem[]): void {
+    if (typeof window === "undefined") return;
+    try {
+        // Strip large inline SVG data URIs before saving so iOS localStorage stays tiny (~3-5 KB)
+        const compact = vaultCards.map((card) => ({
+            ...card,
+            images: (card.images || []).map((img) => (isRealHttpImageUrl(img) ? img : "")),
+            nfts: card.nfts?.map((n) => ({
+                ...n,
+                image: isRealHttpImageUrl(n.image) ? n.image : "",
+            })),
+        }));
+        localStorage.setItem(
+            VAULT_STORAGE_CACHE_KEY,
+            JSON.stringify({ updatedAt: Date.now(), cards: compact })
+        );
+    } catch {
+        // Ignore storage quota errors in private browsing
+    }
+}
+
+function readLocalCandyCardsSync(): CarouselItem[] {
+    if (typeof window === "undefined") return [];
+    try {
+        const stored = localStorage.getItem("street_sync_nft_gallery");
+        if (!stored) return [];
+        const parsed = JSON.parse(stored) as CarouselItem[];
+        return Array.isArray(parsed) ? parsed.filter((c) => c && c.type !== "direct") : [];
+    } catch {
+        return [];
+    }
+}
+
+/**
+ * Pure browser-standard binary decoder for Metaplex Token Metadata PDA accounts.
+ * Decodes on-chain name, symbol, and URI in 0ms from a single batched getMultipleAccountsInfo RPC call,
+ * replacing 42+ sequential per-NFT RPC calls on mobile cellular networks.
+ */
+function decodeMetaplexMetadataBuffer(
+    rawData: Uint8Array
+): { name: string; symbol: string; uri: string } | null {
+    try {
+        const bytes = rawData instanceof Uint8Array ? rawData : new Uint8Array(rawData);
+        if (bytes.length < 77) return null;
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        const decoder = new TextDecoder("utf-8");
+        let offset = 1 + 32 + 32; // key (1) + updateAuthority (32) + mint (32)
+
+        const readBorshString = (): string => {
+            if (offset + 4 > bytes.length) return "";
+            const len = view.getUint32(offset, true);
+            offset += 4;
+            if (len > 1024 || offset + len > bytes.length) return "";
+            const str = decoder
+                .decode(bytes.subarray(offset, offset + len))
+                .replace(/\0/g, "")
+                .trim();
+            offset += len;
+            return str;
+        };
+
+        const name = readBorshString();
+        const symbol = readBorshString();
+        const uri = readBorshString();
+        return { name, symbol, uri };
+    } catch {
+        return null;
+    }
+}
 
 const getDisplayOffset = (index: number, currIndex: number, total: number) => {
     if (total === 0) return 0;
@@ -131,9 +243,101 @@ export const StackedNFTGallery = () => {
         let isMounted = true;
         let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
+        // Helper to push updated on-chain + local cards into React state & module cache
+        const commitGalleryCards = (
+            onChain: CarouselItem[],
+            local: CarouselItem[],
+            markDone = true
+        ) => {
+            const combined = [...onChain, ...local, ...initialCards];
+            cachedCombinedCards = combined;
+            if (isMounted) {
+                setCards(combined);
+                if (markDone) {
+                    setIsLoadingDrops(false);
+                }
+            }
+        };
+
+        // 0ms Instant Boot Hydration from localStorage (survives iOS WebKit tab eviction & Phantom redirects)
+        if (cachedOnChainCards.length === 0) {
+            const persistedVault = readPersistedVaultCards();
+            if (persistedVault.length > 0) {
+                cachedOnChainCards = persistedVault;
+            }
+        }
+        if (cachedLocalCards.length === 0) {
+            const localSync = readLocalCandyCardsSync();
+            if (localSync.length > 0) {
+                cachedLocalCards = localSync;
+            }
+        }
+        if (cachedOnChainCards.length > 0) {
+            commitGalleryCards(cachedOnChainCards, cachedLocalCards, true);
+        }
+
+        const hydrateVaultImagesInBackground = async (
+            baseCards: CarouselItem[],
+            pendingMints: Array<{ mintStr: string; uri: string; title: string; symbol: string }>
+        ) => {
+            if (pendingMints.length === 0) return;
+
+            const resolvedImages = new Map<string, string>();
+            for (let i = 0; i < pendingMints.length; i += METADATA_BATCH_SIZE) {
+                const batch = pendingMints.slice(i, i + METADATA_BATCH_SIZE);
+                await Promise.allSettled(
+                    batch.map(async (item) => {
+                        try {
+                            const json = await fetchJsonWithGatewayFailover(item.uri, 3500);
+                            if (json?.image) {
+                                const imgUrl = resolveNftImageUrl(json.image, item.title);
+                                resolvedImages.set(item.mintStr, imgUrl);
+                                metadataCache[item.mintStr] = {
+                                    name: item.title,
+                                    symbol: item.symbol || "NFT",
+                                    uri: item.uri,
+                                    image: imgUrl,
+                                    description: json.description || "",
+                                    isToken2022: false,
+                                    extensions: [],
+                                };
+                            }
+                        } catch {}
+                    })
+                );
+
+                // Progressively update cards as real Pinata/IPFS artwork resolves
+                if (resolvedImages.size > 0) {
+                    const updatedCards = baseCards.map((card) => {
+                        if (!card.nfts) return card;
+                        let changed = false;
+                        const updatedNfts = card.nfts.map((nft) => {
+                            const nextImg = resolvedImages.get(nft.mintAddress);
+                            if (nextImg && nextImg !== nft.image) {
+                                changed = true;
+                                return { ...nft, image: nextImg };
+                            }
+                            return nft;
+                        });
+                        if (!changed) return card;
+                        return {
+                            ...card,
+                            nfts: updatedNfts,
+                            images: updatedNfts.map((n) => n.image),
+                        };
+                    });
+                    baseCards = updatedCards;
+                    cachedOnChainCards = updatedCards;
+                    writePersistedVaultCards(updatedCards);
+                    commitGalleryCards(updatedCards, cachedLocalCards, true);
+                }
+            }
+        };
+
         const fetchOnChainListings = async (force = false): Promise<CarouselItem[] | null> => {
             if (
                 !force &&
+                hasSyncedVaultOnce &&
                 cachedOnChainCards.length > 0 &&
                 Date.now() - lastVaultSyncAt < VAULT_CACHE_TTL_MS
             ) {
@@ -146,35 +350,140 @@ export const StackedNFTGallery = () => {
 
             const run = (async (): Promise<CarouselItem[] | null> => {
                 try {
+                    // Phase 1A: Single RPC call to fetch all vaulted gallery listings (with iOS retry support)
                     const listings = await withSolanaRetry(
                         () => readOnlyProgram.account.galleryListing.all(),
-                        3,
-                        1200
+                        4,
+                        900
                     );
-                    const groupedListings = new Map<string, CarouselItem>();
 
-                    // Batch metadata resolution to avoid triggering Helius Devnet HTTP 429 bursts
-                    for (let i = 0; i < listings.length; i += METADATA_BATCH_SIZE) {
-                        const batch = listings.slice(i, i + METADATA_BATCH_SIZE);
+                    if (listings.length === 0) {
+                        cachedOnChainCards = [];
+                        lastVaultSyncAt = Date.now();
+                        hasSyncedVaultOnce = true;
+                        writePersistedVaultCards([]);
+                        return [];
+                    }
+
+                    // Build fast lookup of already-known real HTTP images from RAM/localStorage cache
+                    const knownImageByMint = new Map<string, string>();
+                    for (const c of cachedOnChainCards) {
+                        for (const nft of c.nfts || []) {
+                            if (isRealHttpImageUrl(nft.image)) {
+                                knownImageByMint.set(nft.mintAddress, nft.image);
+                            }
+                        }
+                    }
+
+                    // Phase 1B: Single batched getMultipleAccountsInfo RPC call for ALL Metaplex Metadata PDAs
+                    const metadataPdas = listings.map((listing: any) => {
+                        const mintPubkey = listing.account.mint as PublicKey;
+                        return PublicKey.findProgramAddressSync(
+                            [
+                                Buffer.from("metadata"),
+                                METAPLEX_METADATA_PROGRAM_ID.toBuffer(),
+                                mintPubkey.toBuffer(),
+                            ],
+                            METAPLEX_METADATA_PROGRAM_ID
+                        )[0];
+                    });
+
+                    const metaAccountInfos: Array<any> = [];
+                    for (let i = 0; i < metadataPdas.length; i += 100) {
+                        const chunk = metadataPdas.slice(i, i + 100);
+                        const infos = await withSolanaRetry(
+                            () => connection.getMultipleAccountsInfo(chunk),
+                            3,
+                            900
+                        );
+                        metaAccountInfos.push(...infos);
+                    }
+
+                    const groupedListings = new Map<string, CarouselItem>();
+                    const pendingJsonMints: Array<{ mintStr: string; uri: string; title: string; symbol: string }> = [];
+                    const nonMetaplexListings: Array<{ listing: any }> = [];
+
+                    listings.forEach((listing: any, idx: number) => {
+                        try {
+                            const mintPubkey = listing.account.mint as PublicKey;
+                            const mintStr = mintPubkey.toBase58();
+                            const accountInfo = metaAccountInfos[idx];
+                            const decoded = accountInfo?.data
+                                ? decodeMetaplexMetadataBuffer(accountInfo.data)
+                                : null;
+
+                            if (!decoded) {
+                                nonMetaplexListings.push({ listing });
+                                return;
+                            }
+
+                            const title = decoded.name || "Treasury NFT";
+                            const cachedMetaImg = metadataCache[mintStr]?.image;
+                            const knownImg =
+                                (isRealHttpImageUrl(cachedMetaImg) ? cachedMetaImg : null) ||
+                                knownImageByMint.get(mintStr) ||
+                                null;
+                            const imageUrl = knownImg || getFallbackImage(title, mintStr);
+
+                            if (!knownImg && decoded.uri) {
+                                pendingJsonMints.push({
+                                    mintStr,
+                                    uri: decoded.uri,
+                                    title,
+                                    symbol: decoded.symbol || "NFT",
+                                });
+                            }
+
+                            const adminStr = listing.account.admin.toBase58();
+                            const baseName = title.split("#")[0].trim() || "Treasury";
+                            const groupId = `${adminStr}-${baseName}`;
+
+                            const nftDetail: NFTDetail = {
+                                image: imageUrl,
+                                price: listing.account.price.toNumber() / 1e9,
+                                mintAddress: mintStr,
+                                name: title,
+                            };
+
+                            if (groupedListings.has(groupId)) {
+                                const group = groupedListings.get(groupId)!;
+                                group.images.push(imageUrl);
+                                group.nfts!.push(nftDetail);
+                            } else {
+                                groupedListings.set(groupId, {
+                                    id: `onchain-${groupId}`,
+                                    type: "direct",
+                                    title: `${baseName} Series`,
+                                    subtitle: "On-Chain Treasury Stack",
+                                    collection: "Treasury Vault",
+                                    images: [imageUrl],
+                                    nfts: [nftDetail],
+                                    adminWallet: adminStr,
+                                });
+                            }
+                        } catch (e) {
+                            console.error("Failed to decode vault listing", e);
+                        }
+                    });
+
+                    // Handle any rare non-Metaplex (Token-2022) listings via fallback metadata helper
+                    if (nonMetaplexListings.length > 0) {
                         await Promise.allSettled(
-                            batch.map(async (listing: any) => {
+                            nonMetaplexListings.map(async ({ listing }) => {
                                 try {
-                                    const mintPubkey = listing.account.mint;
+                                    const mintPubkey = listing.account.mint as PublicKey;
                                     const meta = await getTokenMetadataWithCache(mintPubkey, connection, readOnlyUmi);
                                     const title = meta?.name || "Treasury NFT";
                                     const imageUrl = resolveNftImageUrl(meta?.image, title);
-
                                     const adminStr = listing.account.admin.toBase58();
-                                    const baseName = title.split('#')[0].trim() || "Treasury";
+                                    const baseName = title.split("#")[0].trim() || "Treasury";
                                     const groupId = `${adminStr}-${baseName}`;
-
-                                    const nftDetail = {
+                                    const nftDetail: NFTDetail = {
                                         image: imageUrl,
                                         price: listing.account.price.toNumber() / 1e9,
                                         mintAddress: mintPubkey.toBase58(),
                                         name: title,
                                     };
-
                                     if (groupedListings.has(groupId)) {
                                         const group = groupedListings.get(groupId)!;
                                         group.images.push(imageUrl);
@@ -192,7 +501,7 @@ export const StackedNFTGallery = () => {
                                         });
                                     }
                                 } catch (e) {
-                                    console.error("Failed to fetch asset for mint", listing.account.mint.toBase58(), e);
+                                    console.error("Failed fallback metadata for mint", listing.account.mint.toBase58(), e);
                                 }
                             })
                         );
@@ -202,6 +511,13 @@ export const StackedNFTGallery = () => {
                     cachedOnChainCards = result;
                     lastVaultSyncAt = Date.now();
                     hasSyncedVaultOnce = true;
+                    writePersistedVaultCards(result);
+
+                    // Phase 2: Hydrate off-chain IPFS/Arweave images in background WITHOUT blocking the carousel!
+                    if (pendingJsonMints.length > 0) {
+                        hydrateVaultImagesInBackground(result, pendingJsonMints).catch(() => {});
+                    }
+
                     return result;
                 } catch (e) {
                     console.error("Failed to fetch on-chain listings (preserving cached vault cards):", e);
@@ -219,6 +535,7 @@ export const StackedNFTGallery = () => {
             if (
                 !force &&
                 cachedLocalCards.length > 0 &&
+                lastLocalSyncAt > 0 &&
                 Date.now() - lastLocalSyncAt < VAULT_CACHE_TTL_MS
             ) {
                 return cachedLocalCards;
@@ -288,7 +605,7 @@ export const StackedNFTGallery = () => {
         };
 
         const loadGallery = async (force = false, retryCount = 0) => {
-            if (!hasSyncedVaultOnce && cachedCombinedCards.length === 0 && isMounted) {
+            if (!hasSyncedVaultOnce && cachedOnChainCards.length === 0 && cachedLocalCards.length === 0 && isMounted) {
                 setIsLoadingDrops(true);
             }
 
@@ -301,22 +618,16 @@ export const StackedNFTGallery = () => {
 
                 // Never wipe cached on-chain vault stacks if a background RPC fetch failed transiently
                 const resolvedOnChain = onChainCards !== null ? onChainCards : cachedOnChainCards;
-                const combined = [...resolvedOnChain, ...localCards, ...initialCards];
-                cachedCombinedCards = combined;
+                commitGalleryCards(resolvedOnChain, localCards, true);
 
-                if (isMounted) {
-                    setCards(combined);
-                    setIsLoadingDrops(false);
-                }
-
-                // Self-heal if initial cold RPC fetch failed (e.g., transient 429 burst on navigation)
-                if (onChainCards === null && resolvedOnChain.length === 0 && retryCount < 2 && isMounted) {
+                // Self-heal if initial cold RPC fetch failed (e.g., mobile cellular drop / 429 burst)
+                if (onChainCards === null && resolvedOnChain.length === 0 && retryCount < 3 && isMounted) {
                     if (retryTimer) clearTimeout(retryTimer);
                     retryTimer = setTimeout(() => {
                         if (isMounted) {
                             loadGallery(true, retryCount + 1);
                         }
-                    }, 3500 * (retryCount + 1));
+                    }, 2500 * (retryCount + 1));
                 }
             } catch (e) {
                 console.error("Failed to load stacked gallery:", e);
@@ -326,11 +637,6 @@ export const StackedNFTGallery = () => {
             }
         };
 
-        // Instant hydration from cache on route return, followed by fresh/background sync
-        if (cachedCombinedCards.length > 0) {
-            setCards(cachedCombinedCards);
-            setIsLoadingDrops(false);
-        }
         loadGallery(false);
 
         const handleGalleryUpdated = () => {
@@ -346,22 +652,42 @@ export const StackedNFTGallery = () => {
             }
         };
 
-        const handleVisibilitySync = () => {
-            if (document.visibilityState === "visible" && cachedOnChainCards.length === 0) {
+        // Mobile self-healing: recover cleanly on tab wake, iOS BFCache pageshow, or network reconnect
+        const handleMobileWakeSync = () => {
+            if (document.visibilityState === "visible") {
+                const isStale = Date.now() - lastVaultSyncAt > VAULT_CACHE_TTL_MS;
+                if (cachedOnChainCards.length === 0 || isStale) {
+                    loadGallery(cachedOnChainCards.length === 0);
+                }
+            }
+        };
+
+        const handlePageShow = (event: PageTransitionEvent) => {
+            if (event.persisted || cachedOnChainCards.length === 0) {
+                loadGallery(cachedOnChainCards.length === 0);
+            }
+        };
+
+        const handleOnline = () => {
+            if (cachedOnChainCards.length === 0) {
                 loadGallery(true);
             }
         };
 
         window.addEventListener("gallery_updated", handleGalleryUpdated);
         window.addEventListener("storage", handleStorageEvent);
-        document.addEventListener("visibilitychange", handleVisibilitySync);
+        document.addEventListener("visibilitychange", handleMobileWakeSync);
+        window.addEventListener("pageshow", handlePageShow);
+        window.addEventListener("online", handleOnline);
 
         return () => {
             isMounted = false;
             if (retryTimer) clearTimeout(retryTimer);
             window.removeEventListener("gallery_updated", handleGalleryUpdated);
             window.removeEventListener("storage", handleStorageEvent);
-            document.removeEventListener("visibilitychange", handleVisibilitySync);
+            document.removeEventListener("visibilitychange", handleMobileWakeSync);
+            window.removeEventListener("pageshow", handlePageShow);
+            window.removeEventListener("online", handleOnline);
         };
     }, [readOnlyProgram, readOnlyUmi, connection]);
 
