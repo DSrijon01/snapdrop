@@ -59,8 +59,10 @@ const MOCK_NFTS = [
     { name: "Bus Stop Death Note #004", image: "/nfts/southpark-deathnote-4.jpg", ownerName: "StanMarsh", ownerAddress: "Stan...1a9", mint: "MockMintAddress4" },
 ];
 
-// Global in-memory cache for user's wallet NFTs to prevent redundant RPC fetches on tab switch
+// Global in-memory cache for user's wallet NFTs to prevent redundant RPC fetches on tab/route switch
 const walletNftsCache: Record<string, NFT[]> = {};
+const walletNftsFetchedAt: Record<string, number> = {};
+const WALLET_NFTS_CACHE_TTL_MS = 30_000;
 
 interface Props {
     refreshTrigger?: number;
@@ -201,30 +203,49 @@ export const NFTGallery: FC<Props> = ({ refreshTrigger = 0 }) => {
         }
     };
 
-    // ... (Initialize Umi) ...
+    // Stabilize Umi instance so wallet context identity churn doesn't fire duplicate RPC storms
+    const walletKeyStr = wallet.publicKey?.toBase58() ?? null;
     const umi = useMemo(() => {
         return createUmi(connection.rpcEndpoint)
             .use(walletAdapterIdentity(wallet))
             .use(mplTokenMetadata());
-    }, [connection.rpcEndpoint, wallet]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [connection.rpcEndpoint, walletKeyStr, wallet.signTransaction, wallet.signAllTransactions]);
 
     useEffect(() => {
-        if (!wallet.publicKey) {
+        if (!walletKeyStr || !wallet.publicKey) {
             setNfts([]);
             return;
         }
 
-        const fetchNFTs = async () => {
+        let isMounted = true;
+
+        const fetchNFTs = async (force = false) => {
             if (!wallet.publicKey) return;
             const walletKey = wallet.publicKey.toBase58();
+            if (
+                !force &&
+                walletNftsCache[walletKey] &&
+                Date.now() - (walletNftsFetchedAt[walletKey] || 0) < WALLET_NFTS_CACHE_TTL_MS
+            ) {
+                if (isMounted) {
+                    setNfts(walletNftsCache[walletKey]);
+                    setLoading(false);
+                }
+                return;
+            }
             if (!walletNftsCache[walletKey]) {
                 setLoading(true);
             }
             try {
                 const owner = toPublicKey(walletKey);
                 
-                // 1. Fetch Items in Wallet
-                const assets = await fetchAllDigitalAssetByOwner(umi, owner);
+                // 1. Fetch Items in Wallet (with 429 retry resilience)
+                const assets = await withSolanaRetry(
+                    () => fetchAllDigitalAssetByOwner(umi, owner),
+                    2,
+                    1000
+                );
                 // Filter to ensure we only process assets with 0 decimals (actual NFTs / SFTs)
                 const nftAssets = assets.filter((asset: any) => asset.mint.decimals === 0);
                 const walletNfts = await Promise.all(nftAssets.map(async (asset: any) => {
@@ -258,16 +279,21 @@ export const NFTGallery: FC<Props> = ({ refreshTrigger = 0 }) => {
                 const provider = createConfirmedProvider(connection, wallet as any);
                 const program = new Program(IDL as any, provider as any);
                 
-                // Fetch all listings
+                // Fetch all listings (with 429 retry resilience)
                  const accountClient = (program.account as any).listingAccount;
-                 const allListings = await accountClient.all([
-                    {
-                        memcmp: {
-                            offset: 8, // Discriminator
-                            bytes: walletKey // Seller is first field
-                        }
-                    }
-                 ]);
+                 const allListings = await withSolanaRetry<any[]>(
+                    () =>
+                        accountClient.all([
+                            {
+                                memcmp: {
+                                    offset: 8, // Discriminator
+                                    bytes: walletKey // Seller is first field
+                                }
+                            }
+                        ]),
+                    2,
+                    1000
+                 );
                  
                  const listedNfts = await Promise.all(allListings.map(async (acc: any) => {
                     const data = acc.account;
@@ -324,37 +350,56 @@ export const NFTGallery: FC<Props> = ({ refreshTrigger = 0 }) => {
                     }
                 } catch (e) {}
 
-                setNfts(availableNfts);
                 walletNftsCache[walletKey] = availableNfts;
+                walletNftsFetchedAt[walletKey] = Date.now();
+                if (isMounted) {
+                    setNfts(availableNfts);
+                }
             } catch (error) {
                 console.error("Error fetching NFTs:", error);
                 // Fallback to empty if we don't have cache
-                if (!walletNftsCache[walletKey]) {
+                if (isMounted && !walletNftsCache[walletKey]) {
                     setNfts([]);
                 }
             } finally {
-                setLoading(false);
+                if (isMounted) {
+                    setLoading(false);
+                }
             }
         };
 
-        fetchNFTs();
+        fetchNFTs(refreshTrigger > 0);
 
         const handleUpdate = () => {
             if (wallet.publicKey) {
-                delete walletNftsCache[wallet.publicKey.toBase58()];
-                fetchNFTs();
+                const key = wallet.publicKey.toBase58();
+                delete walletNftsCache[key];
+                delete walletNftsFetchedAt[key];
+                fetchNFTs(true);
+            }
+        };
+
+        const handleStorage = (e: StorageEvent) => {
+            if (
+                e.key === null ||
+                e.key === "street_sync_user_listings" ||
+                e.key === "street_sync_purchases"
+            ) {
+                handleUpdate();
             }
         };
 
         window.addEventListener('nft_listings_updated', handleUpdate);
         window.addEventListener('nft_purchases_updated', handleUpdate);
-        window.addEventListener('storage', handleUpdate);
+        window.addEventListener('storage', handleStorage);
         return () => {
+            isMounted = false;
             window.removeEventListener('nft_listings_updated', handleUpdate);
             window.removeEventListener('nft_purchases_updated', handleUpdate);
-            window.removeEventListener('storage', handleUpdate);
+            window.removeEventListener('storage', handleStorage);
         };
-    }, [wallet.publicKey, umi, refreshTrigger]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [walletKeyStr, umi, refreshTrigger]);
 
     // Universal mobile deeplink resumption for NFT transactions
     useEffect(() => {

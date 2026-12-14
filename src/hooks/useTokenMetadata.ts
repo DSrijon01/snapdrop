@@ -12,6 +12,7 @@ import {
     getFallbackImage, 
     sanitizeSolanaString 
 } from '@/utils/nftImageResolver';
+import { withSolanaRetry } from '@/utils/solanaRetry';
 
 export type TokenMetadata = {
     name: string;
@@ -48,8 +49,12 @@ export async function getTokenMetadataWithCache(
     // 3. Perform fetch
     const fetchPromise = (async () => {
         try {
-            // First check if it's a Token-2022 mint
-            const mintAccountInfo = await connection.getAccountInfo(mint);
+            // First check if it's a Token-2022 mint (retry transient 429s)
+            const mintAccountInfo = await withSolanaRetry<any>(
+                () => connection.getAccountInfo(mint),
+                2,
+                700
+            );
             if (!mintAccountInfo) return null;
             
             const isToken2022 = mintAccountInfo.owner.equals(TOKEN_2022_PROGRAM_ID);
@@ -92,11 +97,15 @@ export async function getTokenMetadataWithCache(
                 }
             }
 
-            // Fallback to standard Metaplex PDA
+            // Fallback to standard Metaplex PDA (retry transient 429s)
             const mintPubkey = publicKey(mint.toBase58());
             const metadataPda = findMetadataPda(umi, { mint: mintPubkey });
             
-            const account = await fetchMetadata(umi, metadataPda);
+            const account = await withSolanaRetry(
+                () => fetchMetadata(umi, metadataPda),
+                2,
+                700
+            );
             const name = sanitizeSolanaString(account.name) || "Solana Collectible";
             const symbol = sanitizeSolanaString(account.symbol) || "NFT";
             
@@ -133,7 +142,8 @@ export async function getTokenMetadataWithCache(
         return result;
     }
 
-    // Cache a procedural fallback token metadata object to prevent broken images
+    // Return a procedural fallback without poisoning metadataCache so transient
+    // RPC 429 errors can self-heal on subsequent retries without requiring a browser refresh.
     const fallbackResult: TokenMetadata = {
         name: "Solana Collectible",
         symbol: "NFT",
@@ -143,7 +153,6 @@ export async function getTokenMetadataWithCache(
         isToken2022: false,
         extensions: []
     };
-    metadataCache[mintStr] = fallbackResult;
     return fallbackResult;
 }
 

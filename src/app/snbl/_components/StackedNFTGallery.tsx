@@ -18,6 +18,7 @@ import { fetchDigitalAsset, mplTokenMetadata } from "@metaplex-foundation/mpl-to
 import { getTokenMetadataWithCache } from "@/hooks/useTokenMetadata";
 import { resolveNftImageUrl, getFallbackImage, handleImageFallback } from "@/utils/nftImageResolver";
 import { NFT3DViewer } from "@/components/features/nft-marketplace/NFT3DViewer";
+import { SSLoader } from "@/components/global/theme-logo/SSLoader";
 import { Box, Sparkles, ShieldCheck, Check, Layers, Info, X, Zap, ExternalLink, Copy, ArrowRight, ArrowLeft } from "lucide-react";
 
 export interface NFTDetail {
@@ -45,6 +46,18 @@ export interface CarouselItem {
 
 const initialCards: CarouselItem[] = [];
 
+// Module-level cache survives Next.js client-side route navigation (e.g. /market-data -> /)
+// so vaulted On-Chain Treasury Stacks render instantaneously without requiring a browser refresh.
+let cachedOnChainCards: CarouselItem[] = [];
+let cachedLocalCards: CarouselItem[] = [];
+let cachedCombinedCards: CarouselItem[] = [];
+let lastVaultSyncAt = 0;
+let lastLocalSyncAt = 0;
+let hasSyncedVaultOnce = false;
+let inFlightVaultFetch: Promise<CarouselItem[] | null> | null = null;
+const VAULT_CACHE_TTL_MS = 30_000;
+const METADATA_BATCH_SIZE = 4;
+
 const getDisplayOffset = (index: number, currIndex: number, total: number) => {
     if (total === 0) return 0;
     const offset = index - currIndex;
@@ -57,8 +70,12 @@ const getDisplayOffset = (index: number, currIndex: number, total: number) => {
 export const StackedNFTGallery = () => {
     const { connection } = useConnection();
     const wallet = useWallet();
-    const { program } = useSsNftGallery();
-    const [cards, setCards] = useState<CarouselItem[]>(initialCards);
+    const walletKeyStr = wallet.publicKey?.toBase58() ?? null;
+    const { program, readOnlyProgram } = useSsNftGallery();
+    const [cards, setCards] = useState<CarouselItem[]>(() => cachedCombinedCards);
+    const [isLoadingDrops, setIsLoadingDrops] = useState<boolean>(
+        () => !hasSyncedVaultOnce && cachedCombinedCards.length === 0
+    );
     const [currentIndex, setCurrentIndex] = useState(0);
     const prevCurrentIndexRef = useRef(currentIndex);
     useEffect(() => {
@@ -91,6 +108,14 @@ export const StackedNFTGallery = () => {
         }
     };
 
+    // Stable read-only Umi instance for public metadata/Candy Machine queries (never churns on wallet updates)
+    const readOnlyUmi = useMemo(() => {
+        return createUmi(connection.rpcEndpoint)
+            .use(mplCandyMachine())
+            .use(mplTokenMetadata());
+    }, [connection.rpcEndpoint]);
+
+    // Signed Umi instance used strictly for Candy Machine minting transactions
     const umi = useMemo(() => {
         const u = createUmi(connection.rpcEndpoint)
             .use(mplCandyMachine())
@@ -99,81 +124,124 @@ export const StackedNFTGallery = () => {
             u.use(walletAdapterIdentity(wallet.wallet.adapter));
         }
         return u;
-    }, [connection.rpcEndpoint, wallet.wallet, wallet.connected, wallet.publicKey]);
+    }, [connection.rpcEndpoint, wallet.wallet, wallet.connected, walletKeyStr]);
 
-    // Load custom deployed NFTs from localStorage AND On-Chain Gallery Listings
+    // Load custom deployed NFTs from localStorage AND On-Chain Gallery Vault Listings
     useEffect(() => {
         let isMounted = true;
-        
-        const fetchOnChainListings = async () => {
-            if (!program) return [];
-            try {
-                const listings = await program.account.galleryListing.all();
-                const groupedListings = new Map<string, CarouselItem>();
-                
-                await Promise.allSettled(
-                    listings.map(async (listing: any) => {
-                        try {
-                            const mintPubkey = listing.account.mint;
-                            const meta = await getTokenMetadataWithCache(mintPubkey, connection, umi);
-                            const title = meta?.name || "Treasury NFT";
-                            const imageUrl = resolveNftImageUrl(meta?.image, title);
-                            
-                            const adminStr = listing.account.admin.toBase58();
-                            const baseName = title.split('#')[0].trim() || "Treasury";
-                            const groupId = `${adminStr}-${baseName}`;
-                            
-                            const nftDetail = {
-                                image: imageUrl,
-                                price: listing.account.price.toNumber() / 1e9,
-                                mintAddress: mintPubkey.toBase58(),
-                                name: title,
-                            };
+        let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-                            if (groupedListings.has(groupId)) {
-                                const group = groupedListings.get(groupId)!;
-                                group.images.push(imageUrl);
-                                group.nfts!.push(nftDetail);
-                            } else {
-                                groupedListings.set(groupId, {
-                                    id: `onchain-${groupId}`,
-                                    type: "direct",
-                                    title: `${baseName} Series`,
-                                    subtitle: "On-Chain Treasury Stack",
-                                    collection: "Treasury Vault",
-                                    images: [imageUrl],
-                                    nfts: [nftDetail],
-                                    adminWallet: adminStr,
-                                });
-                            }
-                        } catch (e) {
-                            console.error("Failed to fetch asset for mint", listing.account.mint.toBase58(), e);
-                        }
-                    })
-                );
-                return Array.from(groupedListings.values());
-            } catch (e) {
-                console.error("Failed to fetch on-chain listings", e);
-                return [];
+        const fetchOnChainListings = async (force = false): Promise<CarouselItem[] | null> => {
+            if (
+                !force &&
+                cachedOnChainCards.length > 0 &&
+                Date.now() - lastVaultSyncAt < VAULT_CACHE_TTL_MS
+            ) {
+                return cachedOnChainCards;
             }
+
+            if (inFlightVaultFetch) {
+                return inFlightVaultFetch;
+            }
+
+            const run = (async (): Promise<CarouselItem[] | null> => {
+                try {
+                    const listings = await withSolanaRetry(
+                        () => readOnlyProgram.account.galleryListing.all(),
+                        3,
+                        1200
+                    );
+                    const groupedListings = new Map<string, CarouselItem>();
+
+                    // Batch metadata resolution to avoid triggering Helius Devnet HTTP 429 bursts
+                    for (let i = 0; i < listings.length; i += METADATA_BATCH_SIZE) {
+                        const batch = listings.slice(i, i + METADATA_BATCH_SIZE);
+                        await Promise.allSettled(
+                            batch.map(async (listing: any) => {
+                                try {
+                                    const mintPubkey = listing.account.mint;
+                                    const meta = await getTokenMetadataWithCache(mintPubkey, connection, readOnlyUmi);
+                                    const title = meta?.name || "Treasury NFT";
+                                    const imageUrl = resolveNftImageUrl(meta?.image, title);
+
+                                    const adminStr = listing.account.admin.toBase58();
+                                    const baseName = title.split('#')[0].trim() || "Treasury";
+                                    const groupId = `${adminStr}-${baseName}`;
+
+                                    const nftDetail = {
+                                        image: imageUrl,
+                                        price: listing.account.price.toNumber() / 1e9,
+                                        mintAddress: mintPubkey.toBase58(),
+                                        name: title,
+                                    };
+
+                                    if (groupedListings.has(groupId)) {
+                                        const group = groupedListings.get(groupId)!;
+                                        group.images.push(imageUrl);
+                                        group.nfts!.push(nftDetail);
+                                    } else {
+                                        groupedListings.set(groupId, {
+                                            id: `onchain-${groupId}`,
+                                            type: "direct",
+                                            title: `${baseName} Series`,
+                                            subtitle: "On-Chain Treasury Stack",
+                                            collection: "Treasury Vault",
+                                            images: [imageUrl],
+                                            nfts: [nftDetail],
+                                            adminWallet: adminStr,
+                                        });
+                                    }
+                                } catch (e) {
+                                    console.error("Failed to fetch asset for mint", listing.account.mint.toBase58(), e);
+                                }
+                            })
+                        );
+                    }
+
+                    const result = Array.from(groupedListings.values());
+                    cachedOnChainCards = result;
+                    lastVaultSyncAt = Date.now();
+                    hasSyncedVaultOnce = true;
+                    return result;
+                } catch (e) {
+                    console.error("Failed to fetch on-chain listings (preserving cached vault cards):", e);
+                    return null;
+                } finally {
+                    inFlightVaultFetch = null;
+                }
+            })();
+
+            inFlightVaultFetch = run;
+            return run;
         };
 
-        const handleStorage = async () => {
+        const fetchLocalCards = async (force = false): Promise<CarouselItem[]> => {
+            if (
+                !force &&
+                cachedLocalCards.length > 0 &&
+                Date.now() - lastLocalSyncAt < VAULT_CACHE_TTL_MS
+            ) {
+                return cachedLocalCards;
+            }
+
+            let localCards: CarouselItem[] = [];
             try {
-                // 1. Fetch Local Storage Cards (Candy Machines, etc)
-                let localCards: CarouselItem[] = [];
                 const stored = localStorage.getItem("street_sync_nft_gallery");
                 if (stored) {
                     localCards = JSON.parse(stored);
                     // Filter out old simulated "direct" ones if we are fetching real on-chain ones now
                     localCards = localCards.filter(c => c.type !== 'direct');
 
-                    // Fetch real-time candy machine stats in parallel
+                    // Fetch real-time candy machine stats in parallel with retry
                     await Promise.allSettled(
                         localCards.map(async (card) => {
                             if (card.type === 'candymachine' && card.candyMachineId) {
                                 try {
-                                    const cm = await fetchCandyMachine(umi, umiPublicKey(card.candyMachineId));
+                                    const cm = await withSolanaRetry(
+                                        () => fetchCandyMachine(readOnlyUmi, umiPublicKey(card.candyMachineId!)),
+                                        2,
+                                        1000
+                                    );
                                     card.totalMinted = Number(cm.itemsRedeemed);
                                     card.maxSupply = Number(cm.data.itemsAvailable);
                                 } catch (e) {
@@ -188,7 +256,11 @@ export const StackedNFTGallery = () => {
                 const defaultCmId = process.env.NEXT_PUBLIC_CANDY_MACHINE_ID || "DdU4yDWH7UgAboiEYe8D5ZQm5z7ES2n5wvgNKNYxQMF1";
                 if (localCards.length === 0 && defaultCmId) {
                     try {
-                        const cm = await fetchCandyMachine(umi, umiPublicKey(defaultCmId));
+                        const cm = await withSolanaRetry(
+                            () => fetchCandyMachine(readOnlyUmi, umiPublicKey(defaultCmId)),
+                            2,
+                            1000
+                        );
                         const coverImg = getFallbackImage("Devdutta Series", defaultCmId);
                         localCards.push({
                             id: `cm-${defaultCmId}`,
@@ -206,28 +278,92 @@ export const StackedNFTGallery = () => {
                         console.warn("Failed to auto-load default Candy Machine:", cmErr);
                     }
                 }
-                
-                // 2. Fetch On-Chain Escrowed NFTs
-                const onChainCards = await fetchOnChainListings();
-                
-                if (isMounted) {
-                    setCards([...onChainCards, ...localCards, ...initialCards]);
-                }
+                cachedLocalCards = localCards;
+                lastLocalSyncAt = Date.now();
             } catch (e) {
                 console.error("Failed to parse stored gallery items", e);
+                return cachedLocalCards;
+            }
+            return localCards;
+        };
+
+        const loadGallery = async (force = false, retryCount = 0) => {
+            if (!hasSyncedVaultOnce && cachedCombinedCards.length === 0 && isMounted) {
+                setIsLoadingDrops(true);
+            }
+
+            try {
+                // Fetch local Candy Machines and On-Chain Escrowed Vault NFTs concurrently
+                const [localCards, onChainCards] = await Promise.all([
+                    fetchLocalCards(force),
+                    fetchOnChainListings(force),
+                ]);
+
+                // Never wipe cached on-chain vault stacks if a background RPC fetch failed transiently
+                const resolvedOnChain = onChainCards !== null ? onChainCards : cachedOnChainCards;
+                const combined = [...resolvedOnChain, ...localCards, ...initialCards];
+                cachedCombinedCards = combined;
+
+                if (isMounted) {
+                    setCards(combined);
+                    setIsLoadingDrops(false);
+                }
+
+                // Self-heal if initial cold RPC fetch failed (e.g., transient 429 burst on navigation)
+                if (onChainCards === null && resolvedOnChain.length === 0 && retryCount < 2 && isMounted) {
+                    if (retryTimer) clearTimeout(retryTimer);
+                    retryTimer = setTimeout(() => {
+                        if (isMounted) {
+                            loadGallery(true, retryCount + 1);
+                        }
+                    }, 3500 * (retryCount + 1));
+                }
+            } catch (e) {
+                console.error("Failed to load stacked gallery:", e);
+                if (isMounted) {
+                    setIsLoadingDrops(false);
+                }
             }
         };
 
-        handleStorage(); // Initial load
-        window.addEventListener("gallery_updated", handleStorage);
-        window.addEventListener("storage", handleStorage);
-        
+        // Instant hydration from cache on route return, followed by fresh/background sync
+        if (cachedCombinedCards.length > 0) {
+            setCards(cachedCombinedCards);
+            setIsLoadingDrops(false);
+        }
+        loadGallery(false);
+
+        const handleGalleryUpdated = () => {
+            lastVaultSyncAt = 0;
+            lastLocalSyncAt = 0;
+            loadGallery(true);
+        };
+
+        const handleStorageEvent = (e: StorageEvent) => {
+            if (e.key === null || e.key === "street_sync_nft_gallery") {
+                lastLocalSyncAt = 0;
+                loadGallery(true);
+            }
+        };
+
+        const handleVisibilitySync = () => {
+            if (document.visibilityState === "visible" && cachedOnChainCards.length === 0) {
+                loadGallery(true);
+            }
+        };
+
+        window.addEventListener("gallery_updated", handleGalleryUpdated);
+        window.addEventListener("storage", handleStorageEvent);
+        document.addEventListener("visibilitychange", handleVisibilitySync);
+
         return () => {
             isMounted = false;
-            window.removeEventListener("gallery_updated", handleStorage);
-            window.removeEventListener("storage", handleStorage);
+            if (retryTimer) clearTimeout(retryTimer);
+            window.removeEventListener("gallery_updated", handleGalleryUpdated);
+            window.removeEventListener("storage", handleStorageEvent);
+            document.removeEventListener("visibilitychange", handleVisibilitySync);
         };
-    }, [program, umi]);
+    }, [readOnlyProgram, readOnlyUmi, connection]);
 
     // Reset currentIndex if it's out of bounds or NaN
     useEffect(() => {
@@ -282,9 +418,9 @@ export const StackedNFTGallery = () => {
                     return card;
                 });
                 localStorage.setItem("street_sync_nft_gallery", JSON.stringify(parsed));
-                window.dispatchEvent(new Event("gallery_updated"));
             }
 
+            window.dispatchEvent(new Event("gallery_updated"));
             window.dispatchEvent(new Event('storage'));
             window.dispatchEvent(new Event('nft_purchases_updated'));
             window.dispatchEvent(new Event('nft_listings_updated'));
@@ -624,16 +760,22 @@ export const StackedNFTGallery = () => {
                     </p>
                 </div>
                 
-                <div className="flex-1 flex flex-col items-center justify-center p-8 text-center max-w-md mx-auto">
-                    <div className="bg-muted/40 p-4 rounded-full border border-border mb-3">
-                        <svg className="w-8 h-8 text-muted-foreground/60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-                        </svg>
+                {isLoadingDrops ? (
+                    <div className="flex-1 flex flex-col items-center justify-center py-8 select-none animate-in fade-in duration-300">
+                        <SSLoader mode="auto" size={90} label />
                     </div>
-                    <p className="text-sm text-muted-foreground font-medium leading-relaxed">
-                        No active exclusive drops or collections found at the moment. Deployed candy machines or listed treasury NFTs will appear here.
-                    </p>
-                </div>
+                ) : (
+                    <div className="flex-1 flex flex-col items-center justify-center p-8 text-center max-w-md mx-auto">
+                        <div className="bg-muted/40 p-4 rounded-full border border-border mb-3">
+                            <svg className="w-8 h-8 text-muted-foreground/60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                            </svg>
+                        </div>
+                        <p className="text-sm text-muted-foreground font-medium leading-relaxed">
+                            No active exclusive drops or collections found at the moment. Deployed candy machines or listed treasury NFTs will appear here.
+                        </p>
+                    </div>
+                )}
             </div>
         );
     }
