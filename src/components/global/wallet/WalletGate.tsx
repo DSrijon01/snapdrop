@@ -142,7 +142,7 @@ export function WalletGate({ children }: { children: React.ReactNode }) {
           </h2>
           {sessionTimedOut && (
             <div className="mb-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-destructive/10 border border-destructive/25 text-destructive text-[11px] font-bold tracking-wide">
-              <span>Session timed out. Reconnect to resume.</span>
+              <span>Reconnect to resume.</span>
             </div>
           )}
           <p className="text-sm sm:text-base lg:text-xl text-muted-foreground mb-6 sm:mb-8 leading-relaxed font-light">
