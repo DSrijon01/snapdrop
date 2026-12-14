@@ -14,6 +14,7 @@ import idl from '@/idl/e_plays.json';
 import toast from 'react-hot-toast';
 import { MarketCard, Market } from '@/components/features/e-plays/MarketCard';
 import { ModuleSubscriptionWidget } from '@/components/global/subscription/ModuleSubscriptionWidget';
+import { SSLoader } from '@/components/global/theme-logo/SSLoader';
 
 
 type Position = {
@@ -928,10 +929,6 @@ export default function EPlaysPage() {
 
   return (
     <div className="min-h-screen bg-background text-foreground pb-20 relative overflow-hidden flex flex-col items-center">
-      {/* Background Neon glows */}
-      <div className="absolute top-0 left-1/4 w-96 h-96 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/4 w-[30rem] h-[30rem] bg-purple-500/5 rounded-full blur-3xl pointer-events-none" />
-
       {/* Header & Tabs Toggle */}
       <header className="w-full max-w-7xl px-6 pt-12 pb-8 flex flex-col md:flex-row items-center justify-between gap-6 border-b border-border/40 relative z-10">
         <div>
@@ -985,9 +982,8 @@ export default function EPlaysPage() {
         {activeTab === 'markets' ? (
           <div>
             {loading ? (
-              <div className="flex flex-col items-center justify-center py-20 text-muted-foreground">
-                <Loader2 className="w-10 h-10 animate-spin mb-4 text-primary" />
-                <p className="font-mono uppercase tracking-widest text-xs font-bold">Syncing devnet nodes...</p>
+              <div className="flex flex-col items-center justify-center py-20 min-h-[45vh] select-none animate-in fade-in duration-300">
+                <SSLoader mode="auto" size={110} label />
               </div>
             ) : markets.filter(m => !m.resolved).length === 0 ? (
                 <div className="text-center py-20 border border-border border-dashed rounded-3xl bg-card/25 max-w-md mx-auto">
