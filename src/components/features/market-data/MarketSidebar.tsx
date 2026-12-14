@@ -122,6 +122,9 @@ export const MarketSidebar = ({
         };
 
         fetchSecurityFavorites();
+        return () => {
+            isMounted = false;
+        };
     }, [favorites, curatedSecurities]);
 
     // 4. Fetch Global Binance Index of all available crypto pairs (deferred & cached to prevent tab lag)
