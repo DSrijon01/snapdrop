@@ -7,7 +7,8 @@ rules_version = '2';
 // Firebase Project: streetsync-ss (Cloud Firestore Standard Edition, (default))
 // Auth Mode:
 //   - Phase 1: Firebase Anonymous Auth (request.auth != null, persistent per
-//     browser / Android WebView profile).
+//     browser / Android WebView profile; may rotate across iOS Safari/Chrome
+//     WebKit containers or cross-device sessions).
 //   - Phase 2/3 Upgrade Path: Sign-In With Solana (SIWS) Firebase Custom Tokens
 //     where request.auth.uid == walletAddress and sign_in_provider == 'custom'
 //     (supported automatically below with zero rules rewrite).
@@ -18,9 +19,19 @@ rules_version = '2';
 //   - get: Authenticated users for valid Solana Base58 wallet document IDs.
 //   - list: Authenticated users with mandatory limit (1..50) and no offset
 //           (prevents full-collection scrape / Spark Free Tier read exhaustion).
-//   - create: Authenticated owner creating their initial Day-1 profile.
-//   - update: Authenticated owner (or future SIWS-verified wallet owner) after
-//             a 15-minute server-enforced write cooldown.
+//   - create: Authenticated owner creating their initial Day-1 profile on the
+//             exact server UTC date.
+//   - update: Authenticated users after a 15-minute server-enforced write
+//             cooldown, strictly partitioned into two mutually exclusive paths:
+//             * Path A (Same-Day Metadata Update): isWalletOwner(walletAddress)
+//               ONLY; freezes all streak/level/points fields; blocks non-owner
+//               cooldown-griefing or same-day displayName edits.
+//             * Path B (Deterministic New-Day UTC Check-In): any authenticated
+//               session (supports iOS WebKit UID rotation & cross-device login)
+//               ONLY when lastLoginDate strictly advances to server UTC today;
+//               enforces exact server-verified streak, level, bestStreak,
+//               totalActiveDays, loginPoints, and totalPoints math; freezes
+//               displayName for non-owner sessions to prevent defacement.
 //   - delete: Never allowed from clients (false).
 //
 // Note on PII / Data Separation:
@@ -30,17 +41,17 @@ rules_version = '2';
 //
 // Fields (16 required fields; extraneous fields strictly rejected):
 //   - walletAddress:   string    (required, immutable, == docId, Base58 32..44)
-//   - displayName:     string    (required, trimmed 1..24 chars)
+//   - displayName:     string    (required, trimmed 1..24 chars; frozen on non-owner Path B)
 //   - walletProvider:  string    (required, trimmed 1..32 chars, e.g. Phantom, Solflare, MWA)
 //   - platform:        string    (required, enum: 'web-desktop' | 'web-mobile' | 'android-app')
 //   - firstSeenAt:     timestamp (required, immutable, == request.time on create)
 //   - lastSeenAt:      timestamp (required, == request.time on create and update)
-//   - lastLoginDate:   string    (required, YYYY-MM-DD length 10, near UTC server date on create/new-day)
-//   - streak:          int       (required, == 1 on create; 1..3650; unchanged on same day; 1 | prev | prev+1 on new day)
+//   - lastLoginDate:   string    (required, YYYY-MM-DD length 10, exact server UTC date on create & Path B)
+//   - streak:          int       (required, == 1 on create; 1..3650; frozen on Path A; exact UTC progression on Path B)
 //   - bestStreak:      int       (required, == 1 on create; 1..3650; max(prev.bestStreak, streak))
-//   - totalActiveDays: int       (required, == 1 on create; 1..36500; unchanged on same day; prev | prev+1 on new day)
-//   - level:           int       (required, == 1 on create; 1..10; unchanged on same day)
-//   - loginPoints:     int       (required, == 100 on create; 100..10000000; unchanged on same day; +0..+2500 on new day)
+//   - totalActiveDays: int       (required, == 1 on create; 1..36500; frozen on Path A; min(36500, prev+1) on Path B)
+//   - level:           int       (required, == 1 on create; 1..10; frozen on Path A; expectedLevelForStreak(streak) on Path B)
+//   - loginPoints:     int       (required, == 100 on create; 100..10000000; frozen on Path A; exact dailyGain on Path B)
 //   - spendingPoints:  int       (required, immutable to clients, == 0 on create; reserved for Phase 4 trusted backend)
 //   - bonusPoints:     int       (required, immutable to clients, == 0 on create; reserved for Phase 4 trusted backend)
 //   - totalPoints:     int       (required, must equal loginPoints + spendingPoints + bonusPoints)
@@ -138,12 +149,17 @@ service cloud.firestore {
       return string(ts.year()) + '-' + pad2(ts.month()) + '-' + pad2(ts.day());
     }
 
-    // Allows UTC or any client local timezone (UTC-12 to UTC+14) while preventing
-    // arbitrary future/past date spoofing and invalid calendar dates (e.g. Feb 31).
-    function isDateNearServerToday(dateStr) {
-      return dateStr == toUtcDateString(request.time) ||
-             dateStr == toUtcDateString(request.time - duration.value(24, 'h')) ||
-             dateStr == toUtcDateString(request.time + duration.value(24, 'h'));
+    // Exact 10-tier streak-to-level curve matching STREAK_LEVELS / LEVEL_MIN_DAYS
+    function expectedLevelForStreak(s) {
+      return s >= 180 ? 10 :
+             s >= 100 ? 9 :
+             s >= 60 ? 8 :
+             s >= 30 ? 7 :
+             s >= 21 ? 6 :
+             s >= 14 ? 5 :
+             s >= 7 ? 4 :
+             s >= 4 ? 3 :
+             s >= 2 ? 2 : 1;
     }
 
     // Free-tier write-loop DoS guard: max 1 update per 15 minutes per wallet (<= 96/day)
@@ -233,7 +249,7 @@ service cloud.firestore {
       return isValidWalletProfile(data, walletAddress) &&
              uidUnchanged() &&
              data.firstSeenAt == request.time &&
-             isDateNearServerToday(data.lastLoginDate) &&
+             data.lastLoginDate == toUtcDateString(request.time) &&
              data.streak == 1 &&
              data.bestStreak == 1 &&
              data.totalActiveDays == 1 &&
@@ -244,34 +260,58 @@ service cloud.firestore {
              data.totalPoints == 100;
     }
 
-    function isValidSameDayUpdate(data, prev) {
-      return 'lastLoginDate' in prev &&
-             data.lastLoginDate == prev.lastLoginDate &&
+    // Path A — Same-Day Metadata Update (wallet owner ONLY)
+    // Freezes all streak/level/scoring fields; prevents non-owner cooldown-griefing
+    // and same-day displayName defacement.
+    function isValidSameDayUpdate(data, prev, walletAddress) {
+      return isWalletOwner(walletAddress) &&
+             'lastLoginDate' in prev && data.lastLoginDate == prev.lastLoginDate &&
              'streak' in prev && data.streak == prev.streak &&
              'bestStreak' in prev && data.bestStreak == prev.bestStreak &&
              'totalActiveDays' in prev && data.totalActiveDays == prev.totalActiveDays &&
              'level' in prev && data.level == prev.level &&
              'loginPoints' in prev && data.loginPoints == prev.loginPoints &&
+             'spendingPoints' in prev && data.spendingPoints == prev.spendingPoints &&
+             'bonusPoints' in prev && data.bonusPoints == prev.bonusPoints &&
              'totalPoints' in prev && data.totalPoints == prev.totalPoints;
     }
 
-    function isValidNewDayCheckIn(data, prev) {
-      return 'lastLoginDate' in prev &&
-             prev.lastLoginDate is string &&
+    // Path B (inner math) — Deterministic New-Day UTC Progression
+    // Called only after isValidNewDayCheckIn validates all prev field types/bounds.
+    function isValidNewDayProgression(data, prev, walletAddress) {
+      let todayUtc = toUtcDateString(request.time);
+      let yesterdayUtc = toUtcDateString(request.time - duration.value(24, 'h'));
+      let expectedConsecutiveStreak = (prev.streak + 1) > 3650 ? 3650 : (prev.streak + 1);
+      let expectedTotalActiveDays = (prev.totalActiveDays + 1) > 36500 ? 36500 : (prev.totalActiveDays + 1);
+      let dailyGain = (100 + (data.streak * 10)) > 2500 ? 2500 : (100 + (data.streak * 10));
+      let expectedLoginPoints = (prev.loginPoints + dailyGain) > 10000000
+        ? 10000000
+        : (prev.loginPoints + dailyGain);
+
+      return data.lastLoginDate == todayUtc &&
              data.lastLoginDate > prev.lastLoginDate &&
-             isDateNearServerToday(data.lastLoginDate) &&
-             'streak' in prev && prev.streak is int &&
-             'bestStreak' in prev && prev.bestStreak is int &&
-             'totalActiveDays' in prev && prev.totalActiveDays is int &&
-             'loginPoints' in prev && prev.loginPoints is int &&
-             (data.streak == 1 || data.streak == prev.streak || data.streak == prev.streak + 1) &&
+             (
+               (prev.lastLoginDate == yesterdayUtc && data.streak == expectedConsecutiveStreak) ||
+               (prev.lastLoginDate < yesterdayUtc && data.streak == 1)
+             ) &&
+             data.level == expectedLevelForStreak(data.streak) &&
              data.bestStreak == (data.streak > prev.bestStreak ? data.streak : prev.bestStreak) &&
-             data.bestStreak >= prev.bestStreak &&
-             data.bestStreak <= prev.bestStreak + 1 &&
-             (data.totalActiveDays == prev.totalActiveDays ||
-              data.totalActiveDays == prev.totalActiveDays + 1) &&
-             data.loginPoints >= prev.loginPoints &&
-             data.loginPoints <= prev.loginPoints + 2500;
+             data.totalActiveDays == expectedTotalActiveDays &&
+             data.loginPoints == expectedLoginPoints &&
+             data.totalPoints == data.loginPoints + data.spendingPoints + data.bonusPoints &&
+             (isWalletOwner(walletAddress) ||
+              ('displayName' in prev && data.displayName == prev.displayName));
+    }
+
+    // Path B — Deterministic New-Day UTC Check-In (works across any authenticated device/browser)
+    function isValidNewDayCheckIn(data, prev, walletAddress) {
+      return isAuthenticated() &&
+             'lastLoginDate' in prev && isValidLoginDateFormat(prev.lastLoginDate) &&
+             'streak' in prev && prev.streak is int && prev.streak >= 1 && prev.streak <= 3650 &&
+             'bestStreak' in prev && prev.bestStreak is int && prev.bestStreak >= 1 && prev.bestStreak <= 3650 &&
+             'totalActiveDays' in prev && prev.totalActiveDays is int && prev.totalActiveDays >= 1 && prev.totalActiveDays <= 36500 &&
+             'loginPoints' in prev && prev.loginPoints is int && prev.loginPoints >= 100 && prev.loginPoints <= 10000000 &&
+             isValidNewDayProgression(data, prev, walletAddress);
     }
 
     function isValidWalletProfileUpdate(data, prev, walletAddress) {
@@ -286,12 +326,15 @@ service cloud.firestore {
       return isValidWalletProfile(data, walletAddress) &&
              uidNotModified() &&
              areImmutableFieldsUnchanged(immutableFields) &&
-             'spendingPoints' in prev &&
-             'bonusPoints' in prev &&
-             data.spendingPoints == prev.spendingPoints &&
-             data.bonusPoints == prev.bonusPoints &&
+             'walletAddress' in prev && data.walletAddress == prev.walletAddress &&
+             'firstSeenAt' in prev && data.firstSeenAt == prev.firstSeenAt &&
+             'spendingPoints' in prev && data.spendingPoints == prev.spendingPoints &&
+             'bonusPoints' in prev && data.bonusPoints == prev.bonusPoints &&
              hasCooldownElapsed() &&
-             (isValidSameDayUpdate(data, prev) || isValidNewDayCheckIn(data, prev));
+             (
+               isValidSameDayUpdate(data, prev, walletAddress) ||
+               isValidNewDayCheckIn(data, prev, walletAddress)
+             );
     }
 
     // ========================================================================
@@ -305,12 +348,15 @@ service cloud.firestore {
       // Leaderboard list queries strictly bounded to <= 50 docs and offset == 0/null
       allow list: if isAuthenticated() && isBoundedListQuery();
 
-      // Day-1 wallet profile creation by authenticated user
+      // Day-1 wallet profile creation by authenticated user (exact server UTC date)
       allow create: if isAuthenticated() &&
                        isValidWalletProfileCreate(request.resource.data, walletAddress);
 
-      // Owner-authenticated updates with 15-minute cooldown and strict state transitions
-      allow update: if isWalletOwner(walletAddress) &&
+      // Strictly validated two-path updates with 15-minute cooldown & immutable guards:
+      //   - Path A: Same-day metadata updates (isWalletOwner ONLY; scores/streaks frozen)
+      //   - Path B: Deterministic new-day UTC check-in (any authenticated cross-device session;
+      //             exact server-verified streak/level/points math; displayName frozen if non-owner)
+      allow update: if isAuthenticated() &&
                        isValidWalletProfileUpdate(request.resource.data, resource.data, walletAddress);
 
       // Client deletes permanently disabled

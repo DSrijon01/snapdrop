@@ -49,7 +49,8 @@ export interface WalletProfileRecord {
 export interface WalletLoginSyncResult {
   profile: WalletProfileRecord | null;
   syncedToFirestore: boolean;
-  action: "created" | "updated" | "cached" | "read-only" | "skipped";
+  action: "created" | "updated" | "cached" | "cooldown" | "skipped";
+  retryAfterMs?: number;
 }
 
 // Level curve matching STREAK_LEVELS (10 levels)
@@ -356,22 +357,23 @@ export async function syncWalletProfileOnLogin(params: {
         return { profile: existing, syncedToFirestore: true, action: "cached" };
       }
 
-      // Check ownership (Phase 1 Anonymous Auth owner OR future SIWS Custom Token owner)
-      const isOwner = existing.ownerUid === uid || uid === walletAddress;
-      if (!isOwner) {
-        // Cross-device read-only in Phase 1 (prevents PERMISSION_DENIED write spam)
-        try {
-          localStorage.setItem(syncedDateKey, todayUtc);
-        } catch {}
-        return { profile: existing, syncedToFirestore: true, action: "read-only" };
+      // Respect 15-minute server-side cooldown before sending updateDoc.
+      // Do NOT mark syncedDateKey so the client retries once the cooldown elapses.
+      const elapsedSinceLastWrite = now - existing.lastSeenAt;
+      if (elapsedSinceLastWrite < UPDATE_COOLDOWN_MS) {
+        return {
+          profile: existing,
+          syncedToFirestore: false,
+          action: "cooldown",
+          retryAfterMs: Math.max(1_000, UPDATE_COOLDOWN_MS - elapsedSinceLastWrite),
+        };
       }
 
-      // Respect 15-minute server-side cooldown before sending updateDoc
-      if (now - existing.lastSeenAt < UPDATE_COOLDOWN_MS) {
-        return { profile: existing, syncedToFirestore: true, action: "cached" };
-      }
-
-      // Compute new UTC day progression (strictly obeys firestore.rules isValidNewDayCheckIn)
+      // Compute deterministic new-UTC-day progression (matches firestore.rules Path B
+      // isValidNewDayCheckIn / isValidNewDayProgression bit-for-bit across all devices,
+      // including iOS Safari/Chrome sessions where Firebase Anonymous Auth UID rotates).
+      // Immutable & owner-only fields (walletAddress, displayName, firstSeenAt,
+      // spendingPoints, bonusPoints, ownerUid) are deliberately omitted from updateDoc.
       const dayGap = diffUtcDateKeys(existing.lastLoginDate, todayUtc);
       const nextStreak = dayGap === 1 ? Math.min(3650, existing.streak + 1) : 1;
       const nextBestStreak = Math.max(existing.bestStreak, nextStreak);

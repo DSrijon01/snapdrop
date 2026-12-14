@@ -5,6 +5,11 @@ import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ClientWalletMultiButton as WalletMultiButton } from "@/components/global/wallet/ClientWalletMultiButton";
 import { getStoredPhantomSession } from "@/lib/wallet/phantomDeeplink";
+import {
+  clearSessionExpiredNotice,
+  peekSessionExpiredNotice,
+  SESSION_EXPIRED_EVENT,
+} from "@/lib/streak/sessionActivity";
 
 const BOT_ITEMS = [
   { word: "TRADE", seed: "CyberBot" },
@@ -19,6 +24,7 @@ export function WalletGate({ children }: { children: React.ReactNode }) {
   const [hasMobileSession, setHasMobileSession] = useState(false);
   const hasConnected = useRef(false);
   const [showExitMessage, setShowExitMessage] = useState(false);
+  const [sessionTimedOut, setSessionTimedOut] = useState(false);
   const [itemIndex, setItemIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
@@ -29,11 +35,19 @@ export function WalletGate({ children }: { children: React.ReactNode }) {
 
       const handleConnect = () => setHasMobileSession(true);
       const handleDisconnect = () => setHasMobileSession(false);
+      const handleSessionExpired = () => setSessionTimedOut(true);
+
+      if (peekSessionExpiredNotice()) {
+        setSessionTimedOut(true);
+      }
+
       window.addEventListener("phantom_mobile_connected", handleConnect);
       window.addEventListener("phantom_mobile_disconnected", handleDisconnect);
+      window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
       return () => {
         window.removeEventListener("phantom_mobile_connected", handleConnect);
         window.removeEventListener("phantom_mobile_disconnected", handleDisconnect);
+        window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
       };
     }
   }, []);
@@ -65,6 +79,8 @@ export function WalletGate({ children }: { children: React.ReactNode }) {
     if (isUserConnected) {
       hasConnected.current = true;
       setShowExitMessage(false);
+      setSessionTimedOut(false);
+      clearSessionExpiredNotice();
     } else if (hasConnected.current) {
       // User just disconnected
       setShowExitMessage(true);
@@ -116,12 +132,19 @@ export function WalletGate({ children }: { children: React.ReactNode }) {
           </div>
 
           <h2 className="text-3xl sm:text-4xl lg:text-6xl font-black mb-3 sm:mb-6 text-foreground tracking-tight font-display">
-            {showExitMessage ? (
+            {sessionTimedOut ? (
+              <span>Session <span className="text-destructive">Timed Out</span>.</span>
+            ) : showExitMessage ? (
               <span>System <span className="text-destructive">Disconnected</span>.</span>
             ) : (
               <span>Sync <span className="text-primary">It</span>.</span>
             )}
           </h2>
+          {sessionTimedOut && (
+            <div className="mb-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-destructive/10 border border-destructive/25 text-destructive text-[11px] font-bold tracking-wide">
+              <span>Disconnected after 30 min of inactivity. Reconnect to resume.</span>
+            </div>
+          )}
           <p className="text-sm sm:text-base lg:text-xl text-muted-foreground mb-6 sm:mb-8 leading-relaxed font-light">
             Do <span className="text-primary font-black">EVERYTHING</span> Crypto in One Space!
           </p>

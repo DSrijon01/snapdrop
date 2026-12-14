@@ -46,6 +46,7 @@ import {
 } from "@/lib/wallet/PhantomMobileWalletAdapter";
 import { isStandaloneApp } from "@/utils/isStandaloneApp";
 import { resumePendingTransactions } from "@/utils/pendingTransactions";
+import { purgeExpiredWalletSessionOnBoot } from "@/lib/streak/sessionActivity";
 
 /**
  * Listens for newly installed wallet extensions on desktop and handles auto-reconnect on reload
@@ -554,10 +555,14 @@ export const WalletContextProvider: FC<{ children: ReactNode }> = ({
     [network]
   );
 
-  // Only autoConnect on mobile if an established session already exists in storage.
-  // This prevents un-authenticated mobile visitors from triggering any background wallet prompts or redirects.
+  // Only autoConnect if the stored session has not timed out (30m inactivity limit),
+  // and on mobile only if an established session already exists in storage.
+  // Prevents idle overnight sessions from silently staying authenticated across UTC days.
   const shouldAutoConnect = useMemo(() => {
     if (typeof window === "undefined") return false;
+    if (purgeExpiredWalletSessionOnBoot()) {
+      return false;
+    }
     const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
     const hasInjected = Boolean((window as any).phantom?.solana || (window as any).solana);
     if (isMobile && !hasInjected) {

@@ -10,6 +10,10 @@ import {
   isValidSolanaAddress,
   syncWalletProfileOnLogin,
 } from "./streakDb";
+import {
+  isSessionInactiveExpired,
+  isUserActivelyPresent,
+} from "./sessionActivity";
 
 export const LEADERBOARD_UNLOCK_LEVEL = 2;
 
@@ -248,6 +252,7 @@ export function useDailyStreak(
 ): DailyStreakState {
   const storageKey = `streetsync_daily_streak_${walletAddress || "guest"}`;
   const [todayKey, setTodayKey] = useState<string>(() => getUtcDateKey());
+  const [syncAttemptTick, setSyncAttemptTick] = useState<number>(0);
   const chainCheckedRef = useRef<string | null>(null);
   const dbCheckedRef = useRef<string | null>(null);
 
@@ -271,15 +276,44 @@ export function useDailyStreak(
   const [isSyncingOnChain, setIsSyncingOnChain] = useState(false);
   const [dbSynced, setDbSynced] = useState(false);
 
-  // Detect UTC midnight rollover while an app tab stays open (0 network cost)
+  // Detect UTC day rollover ONLY when the user is actively present (visible + non-expired).
+  // Deliberately avoids background setInterval polling so idle tabs left open overnight
+  // never fire ghost midnight check-ins at 00:00 UTC.
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const interval = setInterval(() => {
+
+    const checkActiveDayAndRetry = () => {
+      if (!isUserActivelyPresent()) return;
       const currentUtc = getUtcDateKey();
       setTodayKey((prev) => (prev !== currentUtc ? currentUtc : prev));
-    }, 60_000);
-    return () => clearInterval(interval);
-  }, []);
+      if (
+        isValidSolanaAddress(walletAddress) &&
+        dbCheckedRef.current !== `${walletAddress}_${currentUtc}`
+      ) {
+        setSyncAttemptTick((t) => t + 1);
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        checkActiveDayAndRetry();
+      }
+    };
+
+    window.addEventListener("pointerdown", checkActiveDayAndRetry, { passive: true });
+    window.addEventListener("keydown", checkActiveDayAndRetry, { passive: true });
+    window.addEventListener("touchstart", checkActiveDayAndRetry, { passive: true });
+    window.addEventListener("focus", checkActiveDayAndRetry);
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      window.removeEventListener("pointerdown", checkActiveDayAndRetry);
+      window.removeEventListener("keydown", checkActiveDayAndRetry);
+      window.removeEventListener("touchstart", checkActiveDayAndRetry);
+      window.removeEventListener("focus", checkActiveDayAndRetry);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [walletAddress]);
 
   const saveLocalState = useCallback(
     (updated: StoredStreak, shouldBroadcast = true) => {
@@ -368,6 +402,12 @@ export function useDailyStreak(
 
       const daysSince = diffUtcDateKeys(parsed.lastLoginDate, today);
 
+      // Never advance a local daily check-in if the session has already timed out for inactivity
+      if (daysSince > 0 && isSessionInactiveExpired(now)) {
+        setState(parsed);
+        return;
+      }
+
       if (daysSince <= 0) {
         const shouldBumpSession = prevPing > 0 && now - prevPing >= SESSION_GAP_MS;
         const normalized: StoredStreak = {
@@ -452,13 +492,19 @@ export function useDailyStreak(
   }, [storageKey, walletAddress]);
 
   // 2. Free-Tier-safe Firestore `/wallet_profiles/{walletAddress}` sync (max 1 read + 1 write per UTC day)
+  // Requires active user presence (visible tab + non-expired session) and retries cleanly
+  // if a previous attempt hit the 15-minute write cooldown or a transient network error.
   useEffect(() => {
     if (!isValidSolanaAddress(walletAddress)) return;
+    if (!isUserActivelyPresent()) return;
+
     const checkKey = `${walletAddress}_${todayKey}`;
     if (dbCheckedRef.current === checkKey) return;
     dbCheckedRef.current = checkKey;
 
     let cancelled = false;
+    let cooldownTimer: ReturnType<typeof setTimeout> | null = null;
+
     syncWalletProfileOnLogin({
       walletAddress,
       walletProvider: chainOptions?.walletProvider,
@@ -467,13 +513,24 @@ export function useDailyStreak(
         if (cancelled) return;
         if (res.syncedToFirestore) {
           setDbSynced(true);
+        } else {
+          // Allow clean retry once cooldown elapses or user re-focuses tab
+          dbCheckedRef.current = null;
+          if (res.action === "cooldown" && res.retryAfterMs) {
+            cooldownTimer = setTimeout(() => {
+              if (!cancelled && isUserActivelyPresent()) {
+                setSyncAttemptTick((t) => t + 1);
+              }
+            }, res.retryAfterMs + 1000);
+          }
         }
+
         const remote = res.profile;
         if (!remote) return;
 
         setState((prev) => {
           const remoteGap = diffUtcDateKeys(remote.lastLoginDate, todayKey);
-          // Enforce strict daily login rule even on read-only / cross-device syncs:
+          // Enforce strict daily login rule:
           // if the user missed > 1 UTC day, they strictly reset back to Day 1 / Level 1.
           const effectiveRemoteStreak =
             remoteGap > 1
@@ -506,12 +563,17 @@ export function useDailyStreak(
           return updated;
         });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) {
+          dbCheckedRef.current = null;
+        }
+      });
 
     return () => {
       cancelled = true;
+      if (cooldownTimer) clearTimeout(cooldownTimer);
     };
-  }, [walletAddress, todayKey, chainOptions?.walletProvider, saveLocalState]);
+  }, [walletAddress, todayKey, syncAttemptTick, chainOptions?.walletProvider, saveLocalState]);
 
   // 3. Non-blocking fail-safe on-chain Memo recovery (SS_STREAK:<date>:<streak>:<level>)
   useEffect(() => {

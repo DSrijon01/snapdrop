@@ -2,6 +2,10 @@ import nacl from "tweetnacl";
 import bs58 from "bs58";
 import { Buffer } from "buffer";
 import { isStandaloneApp } from "@/utils/isStandaloneApp";
+import {
+  clearUserActivityTimestamp,
+  recordUserActivity,
+} from "@/lib/streak/sessionActivity";
 
 const DAPP_KEYS_STORAGE_KEY = "street_sync_phantom_dapp_keys";
 const SESSION_STORAGE_KEY = "street_sync_phantom_mobile_session";
@@ -104,6 +108,7 @@ export function disconnectPhantomMobileSession(): void {
   } catch (e) {
     console.warn("[MobileDeeplink] Error clearing session storage:", e);
   }
+  clearUserActivityTimestamp();
   window.dispatchEvent(new CustomEvent("phantom_mobile_disconnected"));
 }
 
@@ -229,6 +234,7 @@ export function initiateMobileWalletConnect(
   });
 
   // Immediately dismiss any open wallet selection modals to prevent lingering screens
+  recordUserActivity(true);
   window.dispatchEvent(new CustomEvent("street_sync_close_all_modals"));
 
   const baseUrl =
@@ -292,6 +298,7 @@ export function initiatePhantomMobileSignMessage(
   });
 
   const walletType = session.walletType || "phantom";
+  recordUserActivity(true);
   const baseUrl =
     walletType === "solflare"
       ? "https://solflare.com/ul/v1/signMessage"
@@ -354,6 +361,7 @@ export function initiatePhantomMobileSignTransaction(
   });
 
   const walletType = session.walletType || "phantom";
+  recordUserActivity(true);
   const baseUrl =
     walletType === "solflare"
       ? "https://solflare.com/ul/v1/signTransaction"
@@ -415,6 +423,7 @@ export function initiatePhantomMobileSignAllTransactions(
   });
 
   const walletType = session.walletType || "phantom";
+  recordUserActivity(true);
   const baseUrl =
     walletType === "solflare"
       ? "https://solflare.com/ul/v1/signAllTransactions"
@@ -653,6 +662,7 @@ export function processPhantomMobileRedirect(customUrlOrQuery?: string): MobileR
         localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessionData));
         const walletName = walletType === "solflare" ? "Solflare" : "Phantom";
         localStorage.setItem("walletName", JSON.stringify(walletName));
+        recordUserActivity(true);
 
         try {
           sessionStorage.removeItem("street_sync_temp_dapp_pubkey");
