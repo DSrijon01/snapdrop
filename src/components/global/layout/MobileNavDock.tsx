@@ -30,6 +30,7 @@ import {
 import { useSubscription } from "@/context/SubscriptionContext";
 import { SolanaLogo } from "@/components/global/theme-logo/SolanaLogo";
 import { MobileIdentityStreakCard } from "@/components/responsive/MobileIdentityStreakCard";
+import { getStoredPhantomSession } from "@/lib/wallet/phantomDeeplink";
 import toast from "react-hot-toast";
 
 interface NavTab {
@@ -63,11 +64,29 @@ export function MobileNavDock() {
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isCompactViewport, setIsCompactViewport] = useState(true);
+  const [mobileWalletAddress, setMobileWalletAddress] = useState<string | null>(null);
   const [solPrice, setSolPrice] = useState<string>("---");
   const [balance, setBalance] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const isAdmin = publicKey?.toBase58() === "9CmjZcTQ8iovjbBKYgWyH6iEKFZpqAuyDpsmbQj5nRHu";
+  // Keep mobile dock aligned with WalletGate across Phantom/Solflare mobile deeplink sessions
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncMobileSession = () => {
+      const session = getStoredPhantomSession();
+      setMobileWalletAddress(session?.publicKey || null);
+    };
+    syncMobileSession();
+    window.addEventListener("phantom_mobile_connected", syncMobileSession);
+    window.addEventListener("phantom_mobile_disconnected", syncMobileSession);
+    return () => {
+      window.removeEventListener("phantom_mobile_connected", syncMobileSession);
+      window.removeEventListener("phantom_mobile_disconnected", syncMobileSession);
+    };
+  }, []);
+
+  const activeAddress = publicKey?.toBase58() || mobileWalletAddress;
+  const isAdmin = activeAddress === "9CmjZcTQ8iovjbBKYgWyH6iEKFZpqAuyDpsmbQj5nRHu";
 
   // Detect screen viewport height so compact screens (e.g. iPhone 17e) get static full-screen without scrolling,
   // while taller screens keep the bottom-sheet layout.
@@ -156,15 +175,26 @@ export function MobileNavDock() {
   }, []);
 
   const copyAddress = () => {
-    if (!publicKey) return;
-    navigator.clipboard.writeText(publicKey.toBase58());
+    if (!activeAddress) return;
+    navigator.clipboard.writeText(activeAddress);
     setCopied(true);
     toast.success("Wallet address copied!", { icon: "📋" });
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // Only render when connected, matching app gated architecture
-  if (!connected) return null;
+  // Explicit mobile navigation handler:
+  // 1. Avoids unmounting a drawer <Link> synchronously before Next.js linkClicked() runs.
+  // 2. Works reliably across iOS Safari, Android Chrome, and Solana Mobile WebView.
+  const handleMobileNavigate = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    setIsMenuOpen(false);
+    if (pathname === href) return;
+    router.push(href);
+  };
+
+  // Only render when connected (desktop adapter or mobile deeplink session), matching WalletGate
+  if (!connected && !mobileWalletAddress) return null;
 
   return (
     <>
@@ -184,8 +214,8 @@ export function MobileNavDock() {
               <Link
                 key={tab.href}
                 href={tab.href}
-                prefetch={true}
-                className="relative flex flex-col items-center justify-center min-w-[56px] min-h-[48px] py-1 px-2 rounded-xl transition-all duration-200 select-none group active:scale-95"
+                onClick={(e) => handleMobileNavigate(e, tab.href)}
+                className="relative flex flex-col items-center justify-center min-w-[56px] min-h-[48px] py-1 px-2 rounded-xl transition-all duration-200 select-none touch-manipulation group active:scale-95"
               >
                 {/* Active Glow Pill */}
                 {isActive && (
@@ -218,9 +248,10 @@ export function MobileNavDock() {
 
           {/* More / Menu Drawer Button */}
           <button
+            type="button"
             onClick={() => setIsMenuOpen((prev) => !prev)}
             aria-label="Toggle All Modules"
-            className="relative flex flex-col items-center justify-center min-w-[56px] min-h-[48px] py-1 px-2 rounded-xl transition-all duration-200 select-none group active:scale-95 text-muted-foreground hover:text-foreground"
+            className="relative flex flex-col items-center justify-center min-w-[56px] min-h-[48px] py-1 px-2 rounded-xl transition-all duration-200 select-none touch-manipulation group active:scale-95 text-muted-foreground hover:text-foreground"
           >
             {isMenuOpen && (
               <div className="absolute inset-0 bg-primary/15 rounded-xl border border-primary/25" />
@@ -248,26 +279,26 @@ export function MobileNavDock() {
       {/* 2. Mobile Drawer / Sheet for Additional Modules */}
       <AnimatePresence>
         {isMenuOpen && (
-          <>
-            {/* Backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsMenuOpen(false)}
-              className="md:hidden fixed inset-0 bg-background/80 backdrop-blur-md z-[55]"
-            />
-
-            {/* Bottom Sheet Card (popping from under, non-scrollable fit on iPhone 17e & similar) */}
-            <motion.div
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ type: "spring", damping: 30, stiffness: 350 }}
-              className={`md:hidden fixed bottom-0 left-0 right-0 z-[60] bg-card border-t border-border rounded-t-3xl flex flex-col shadow-2xl overflow-hidden safe-bottom ${
-                isCompactViewport ? "max-h-[95dvh]" : "max-h-[90dvh]"
-              }`}
-            >
+          <motion.div
+            key="mobile-drawer-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setIsMenuOpen(false)}
+            className="md:hidden fixed inset-0 bg-background/80 backdrop-blur-md z-[55]"
+          />
+        )}
+        {isMenuOpen && (
+          <motion.div
+            key="mobile-drawer-sheet"
+            initial={{ y: "100%" }}
+            animate={{ y: 0 }}
+            exit={{ y: "100%" }}
+            transition={{ type: "spring", damping: 30, stiffness: 350 }}
+            className={`md:hidden fixed bottom-0 left-0 right-0 z-[60] bg-card border-t border-border rounded-t-3xl flex flex-col shadow-2xl overflow-hidden safe-bottom ${
+              isCompactViewport ? "max-h-[95dvh]" : "max-h-[90dvh]"
+            }`}
+          >
               {/* Drag Handle & Header */}
               <div
                 className={`px-5 flex flex-col items-center border-b border-border/60 shrink-0 ${
@@ -280,8 +311,10 @@ export function MobileNavDock() {
                     Street Sync Modules
                   </h3>
                   <button
+                    type="button"
                     onClick={() => setIsMenuOpen(false)}
-                    className="p-1.5 rounded-full bg-muted/50 hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                    aria-label="Close Modules Menu"
+                    className="p-1.5 rounded-full bg-muted/50 hover:bg-muted text-muted-foreground hover:text-foreground transition-colors touch-manipulation"
                   >
                     <X size={18} />
                   </button>
@@ -295,9 +328,9 @@ export function MobileNavDock() {
                 }`}
               >
                 {/* User Identity + Daily Login Streak & Level Progression Card */}
-                {publicKey && (
+                {activeAddress && (
                   <MobileIdentityStreakCard
-                    walletAddress={publicKey.toBase58()}
+                    walletAddress={activeAddress}
                     balance={balance}
                     copied={copied}
                     onCopyAddress={copyAddress}
@@ -328,9 +361,8 @@ export function MobileNavDock() {
                         <Link
                           key={item.href}
                           href={item.href}
-                          prefetch={true}
-                          onClick={() => setIsMenuOpen(false)}
-                          className={`group flex items-center justify-between rounded-xl border transition-all active:scale-[0.98] ${
+                          onClick={(e) => handleMobileNavigate(e, item.href)}
+                          className={`group flex items-center justify-between rounded-xl border transition-all touch-manipulation active:scale-[0.98] ${
                             isCompactViewport ? "py-2 px-2.5" : "p-3"
                           } ${
                             isActive
@@ -379,8 +411,8 @@ export function MobileNavDock() {
                     {isAdmin && (
                       <Link
                         href="/one-click-launch"
-                        onClick={() => setIsMenuOpen(false)}
-                        className="group flex items-center justify-between p-3 rounded-xl border border-destructive/40 bg-destructive/10 dark:bg-destructive/15 text-destructive transition-all active:scale-[0.98]"
+                        onClick={(e) => handleMobileNavigate(e, "/one-click-launch")}
+                        className="group flex items-center justify-between p-3 rounded-xl border border-destructive/40 bg-destructive/10 dark:bg-destructive/15 text-destructive transition-all touch-manipulation active:scale-[0.98]"
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <div className="p-2 rounded-lg bg-background dark:bg-background/60 border border-destructive/30 shrink-0">
@@ -473,8 +505,7 @@ export function MobileNavDock() {
                   </div>
                 </div>
               </div>
-            </motion.div>
-          </>
+          </motion.div>
         )}
       </AnimatePresence>
     </>
