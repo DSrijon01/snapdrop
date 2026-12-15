@@ -652,7 +652,7 @@ export function useDailyStreak(
     };
   }, [chainOptions?.connection, chainOptions?.publicKey, walletAddress, todayKey, saveLocalState]);
 
-  // 4. Optional / Auto-on-login on-chain check-in via Solana Memo Program (strictly fail-safe, max once per day)
+  // 4. Optional manual on-chain check-in via Solana Memo Program (strictly user-initiated — NEVER auto-triggered on wallet connect)
   const recordStreakOnChain = useCallback(async (): Promise<boolean> => {
     const conn = chainOptions?.connection;
     const pubkey = chainOptions?.publicKey;
@@ -700,37 +700,10 @@ export function useDailyStreak(
     saveLocalState,
   ]);
 
-  useEffect(() => {
-    if (!chainOptions?.autoSyncOnLogin || !walletAddress || !chainOptions?.publicKey) return;
-    if (state.onChainDate === todayKey || isSyncingOnChain) return;
-
-    const attemptKey = `streetsync_streak_tx_attempted_${walletAddress}_${todayKey}`;
-    try {
-      if (localStorage.getItem(attemptKey)) return;
-    } catch {
-      return;
-    }
-
-    const timer = setTimeout(() => {
-      try {
-        if (localStorage.getItem(attemptKey)) return;
-        localStorage.setItem(attemptKey, "1");
-      } catch {
-        return;
-      }
-      recordStreakOnChain().catch(() => {});
-    }, 1500);
-
-    return () => clearTimeout(timer);
-  }, [
-    chainOptions?.autoSyncOnLogin,
-    chainOptions?.publicKey,
-    walletAddress,
-    todayKey,
-    state.onChainDate,
-    isSyncingOnChain,
-    recordStreakOnChain,
-  ]);
+  // Note: Automatic on-login Memo transactions are intentionally disabled.
+  // Connecting a wallet must remain 100% free and never trigger an unsolicited
+  // Phantom/Solflare signing popup or network fee. Daily streaks sync off-chain
+  // to Firestore (/wallet_profiles) automatically at zero SOL cost.
 
   const simulateNextDay = useCallback(() => {
     setState((prev) => {

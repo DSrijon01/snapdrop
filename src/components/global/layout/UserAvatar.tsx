@@ -13,13 +13,11 @@ import {
 
 export function UserAvatar() {
   const router = useRouter();
-  const { publicKey, connected, sendTransaction, wallet } = useWallet();
+  const { publicKey, wallet } = useWallet();
   const { connection } = useConnection();
   const [balance, setBalance] = useState<number | null>(null);
 
   const walletAddress = publicKey ? publicKey.toBase58() : null;
-  const isPhantomMobile = Boolean((wallet?.adapter as any)?.isPhantomMobileAdapter);
-  const isDemo = wallet?.adapter.name === "Street Sync Demo";
 
   const {
     streak,
@@ -31,9 +29,8 @@ export function UserAvatar() {
   } = useDailyStreak(walletAddress, {
     connection,
     publicKey,
-    sendTransaction,
     walletProvider: wallet?.adapter?.name,
-    autoSyncOnLogin: connected && !isPhantomMobile && !isDemo,
+    autoSyncOnLogin: false,
   });
 
   useEffect(() => {
