@@ -176,9 +176,10 @@ export function initiateMobileWalletConnect(
 ): void {
   if (typeof window === "undefined") return;
 
-  const walletName = walletType === "solflare" ? "Solflare" : "Phantom";
+  // Mobile universal-link sessions (both Phantom and Solflare) are served by PhantomMobileWalletAdapter,
+  // which routes subsequent sign requests via session.walletType.
   try {
-    localStorage.setItem("walletName", JSON.stringify(walletName));
+    localStorage.setItem("walletName", JSON.stringify("Phantom"));
   } catch (e) {
     console.warn("[MobileDeeplink] Could not set walletName pre-redirect:", e);
   }
@@ -302,7 +303,7 @@ export function initiatePhantomMobileSignMessage(
   const baseUrl =
     walletType === "solflare"
       ? "https://solflare.com/ul/v1/signMessage"
-      : "https://phantom.com/ul/v1/signMessage";
+      : "https://phantom.app/ul/v1/signMessage";
 
   window.location.href = `${baseUrl}?${params.toString()}`;
 }
@@ -489,7 +490,9 @@ export function processPhantomMobileRedirect(customUrlOrQuery?: string): MobileR
     urlParams = new URLSearchParams(window.location.search);
   }
 
-  const phantomPubKeyStr = urlParams.get("phantom_encryption_public_key");
+  const phantomPubKeyParam = urlParams.get("phantom_encryption_public_key");
+  const solflarePubKeyParam = urlParams.get("solflare_encryption_public_key");
+  const phantomPubKeyStr = phantomPubKeyParam || solflarePubKeyParam;
   const nonceStr = urlParams.get("nonce");
   const dataStr = urlParams.get("data");
   const errorCode = urlParams.get("errorCode");
@@ -509,6 +512,7 @@ export function processPhantomMobileRedirect(customUrlOrQuery?: string): MobileR
     try {
       const cleanParams = new URLSearchParams(window.location.search);
       cleanParams.delete("phantom_encryption_public_key");
+      cleanParams.delete("solflare_encryption_public_key");
       cleanParams.delete("nonce");
       cleanParams.delete("data");
       cleanParams.delete("errorCode");
@@ -571,6 +575,7 @@ export function processPhantomMobileRedirect(customUrlOrQuery?: string): MobileR
       let dappKeyPair = getOrCreateDappKeyPair();
       let sharedSecret: Uint8Array;
       const returnedWalletType =
+        (solflarePubKeyParam ? "solflare" : null) ||
         (urlParams.get("mw_type") as "phantom" | "solflare") ||
         (sessionStorage.getItem("mobile_wallet_type") as "phantom" | "solflare") ||
         "phantom";
@@ -660,8 +665,8 @@ export function processPhantomMobileRedirect(customUrlOrQuery?: string): MobileR
         };
 
         localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessionData));
-        const walletName = walletType === "solflare" ? "Solflare" : "Phantom";
-        localStorage.setItem("walletName", JSON.stringify(walletName));
+        // Always bind WalletProvider to PhantomMobileWalletAdapter ("Phantom") for mobile universal-link sessions
+        localStorage.setItem("walletName", JSON.stringify("Phantom"));
         recordUserActivity(true);
 
         try {

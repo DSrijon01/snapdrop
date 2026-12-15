@@ -18,12 +18,6 @@ import {
   useWalletModal,
 } from "@solana/wallet-adapter-react-ui";
 import {
-  SolanaMobileWalletAdapter,
-  createDefaultAddressSelector,
-  createDefaultAuthorizationResultCache,
-  createDefaultWalletNotFoundHandler as createMwaAdapterNotFoundHandler,
-} from "@solana-mobile/wallet-adapter-mobile";
-import {
   registerMwa,
   createDefaultAuthorizationCache,
   createDefaultChainSelector,
@@ -222,9 +216,10 @@ const PhantomMobileRedirectWatcher: FC = () => {
       // 2. Dispatch event to dismiss all custom modals (InstallWalletModal, SIWSModal)
       window.dispatchEvent(new CustomEvent("street_sync_close_all_modals"));
 
-      // 3. Ensure localStorage has walletName set for WalletProvider autoConnect
-      const targetWalletName =
-        walletType === "solflare" ? "Solflare" : PhantomMobileWalletName;
+      // 3. Ensure localStorage has walletName set for WalletProvider autoConnect.
+      // Both Phantom and Solflare mobile universal-link sessions are handled by PhantomMobileWalletAdapter,
+      // which routes sign requests to the right wallet via session.walletType.
+      const targetWalletName = PhantomMobileWalletName;
       try {
         localStorage.setItem("walletName", JSON.stringify(targetWalletName));
       } catch {}
@@ -431,11 +426,64 @@ const PhantomMobileRedirectWatcher: FC = () => {
   return null;
 };
 
+let hasRegisteredMwaStandard = false;
+let hasRunBootExpiryGuard = false;
+
+/**
+ * Registers Solana Mobile Wallet Adapter via Wallet Standard (@solana-mobile/wallet-standard-mobile)
+ * exactly once on Android / Solana Mobile WebShell before WalletProvider mounts.
+ * Avoids deprecated @solana-mobile/wallet-adapter-mobile dual-registration and ensures
+ * Chrome 142+ Local Network Access + WebShell support are always active.
+ */
+function ensureMwaRegistered(network: WalletAdapterNetwork): void {
+  if (typeof window === "undefined" || hasRegisteredMwaStandard) return;
+  try {
+    const isAndroid = /Android/i.test(navigator.userAgent) || isStandaloneApp();
+    if (!isAndroid) return; // MWA standard is Android-only; avoid throwing on iOS Safari
+
+    const origin = window.location.origin.startsWith("http")
+      ? window.location.origin
+      : "https://streetsync-ss.com";
+
+    registerMwa({
+      appIdentity: {
+        name: "Street Sync",
+        uri: origin,
+        icon: "pwa-192x192.png",
+      },
+      authorizationCache: createDefaultAuthorizationCache(),
+      chains: [
+        network === WalletAdapterNetwork.Devnet
+          ? ("solana:devnet" as const)
+          : ("solana:mainnet" as const),
+      ] as any,
+      chainSelector: createDefaultChainSelector(),
+      onWalletNotFound: createMwaStandardNotFoundHandler(),
+    });
+    hasRegisteredMwaStandard = true;
+  } catch (e) {
+    // Non-fatal if environment doesn't allow registration (e.g. non-secure dev context or unsupported browser)
+    console.debug("MWA auto-registration note:", e);
+  }
+}
+
 export const WalletContextProvider: FC<{ children: ReactNode }> = ({
   children,
 }) => {
   // The network can be set to 'devnet', 'testnet', or 'mainnet-beta'.
   const network = WalletAdapterNetwork.Devnet;
+
+  // Run synchronous client-side bootstrap guards ONCE before WalletProvider reads localStorage
+  // or discovers Standard Wallets:
+  // 1. Register MWA via Wallet Standard (@solana-mobile/wallet-standard-mobile@0.6.0)
+  // 2. Purge expired (>30m inactive) sessions (including MWA auth cache) before autoConnect
+  if (typeof window !== "undefined") {
+    ensureMwaRegistered(network);
+    if (!hasRunBootExpiryGuard) {
+      hasRunBootExpiryGuard = true;
+      purgeExpiredWalletSessionOnBoot();
+    }
+  }
 
   // You can also provide a custom RPC endpoint.
   const endpoint = useMemo(
@@ -443,80 +491,24 @@ export const WalletContextProvider: FC<{ children: ReactNode }> = ({
     [network]
   );
 
-  // Register Solana Mobile Wallet Standard (MWA) for mobile web and Solana Mobile WebShell (Android only)
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    try {
-      const isAndroid = /Android/i.test(navigator.userAgent) || isStandaloneApp();
-      if (!isAndroid) return; // MWA standard is Android-only; avoid throwing on iOS Safari
-
-      const origin = window.location.origin.startsWith("http")
-        ? window.location.origin
-        : "https://streetsync-ss.com";
-
-      registerMwa({
-        appIdentity: {
-          name: "Street Sync",
-          uri: origin,
-          icon: "/pwa-192x192.png",
-        },
-        authorizationCache: createDefaultAuthorizationCache(),
-        chains: [
-          network === WalletAdapterNetwork.Devnet
-            ? ("solana:devnet" as const)
-            : ("solana:mainnet" as const),
-        ] as any,
-        chainSelector: createDefaultChainSelector(),
-        onWalletNotFound: createMwaStandardNotFoundHandler(),
-      });
-    } catch (e) {
-      // Non-fatal if environment doesn't allow registration (e.g. non-secure dev context or unsupported browser)
-      console.debug("MWA auto-registration note:", e);
-    }
-  }, [network]);
-
   const wallets = useMemo(
     () => {
-      const origin =
-        typeof window !== "undefined" && window.location.origin.startsWith("http")
-          ? window.location.origin
-          : "https://streetsync-ss.com";
-
       const isMobile =
         typeof window !== "undefined" &&
         /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-      const isAndroid =
-        typeof window !== "undefined" &&
-        (/Android/i.test(navigator.userAgent) || isStandaloneApp());
       const hasInjectedPhantom =
         typeof window !== "undefined" &&
         Boolean((window as any).phantom?.solana);
 
       const adapterList: any[] = [];
 
-      // 1. Native Solana Mobile Wallet Adapter (Saga, Seeker, Android MWA & Seed Vault apps)
-      // Strictly Android-only: avoid initializing MWA on iOS Safari where it can throw
-      if (isAndroid) {
-        try {
-          const mwaAdapter = new SolanaMobileWalletAdapter({
-            addressSelector: createDefaultAddressSelector(),
-            appIdentity: {
-              name: "Street Sync",
-              uri: origin,
-              icon: "/pwa-192x192.png",
-            },
-            authorizationResultCache: createDefaultAuthorizationResultCache(),
-            chain: network === WalletAdapterNetwork.Devnet ? "solana:devnet" : "solana:mainnet",
-            onWalletNotFound: createMwaAdapterNotFoundHandler(),
-          });
-          adapterList.push(mwaAdapter);
-        } catch (e) {
-          console.debug("[WalletContextProvider] MWA init error:", e);
-        }
-      }
+      // Note: Native Solana Mobile Wallet Adapter (Saga, Seeker, Android Chrome & WebShell)
+      // is registered via Wallet Standard (`registerMwa` above) and automatically discovered
+      // by WalletProvider without the deprecated @solana-mobile/wallet-adapter-mobile package.
 
-      // 2. Phantom Adapter:
-      // Mobile browsers without injected extension use PhantomMobileWalletAdapter for 2-way universal deeplinks.
+      // 1. Phantom Adapter:
+      // Mobile browsers without injected extension use PhantomMobileWalletAdapter for 2-way universal deeplinks
+      // (supports both Phantom and Solflare mobile universal-link sessions).
       // Desktop / injected browsers use PhantomWalletAdapter.
       try {
         const phantomAdapter =
@@ -528,21 +520,21 @@ export const WalletContextProvider: FC<{ children: ReactNode }> = ({
         console.debug("[WalletContextProvider] Phantom adapter init error:", e);
       }
 
-      // 3. Solflare
+      // 2. Solflare
       try {
         adapterList.push(new SolflareWalletAdapter());
       } catch (e) {
         console.debug("[WalletContextProvider] Solflare adapter init error:", e);
       }
 
-      // 4. Coinbase
+      // 3. Coinbase
       try {
         adapterList.push(new CoinbaseWalletAdapter());
       } catch (e) {
         console.debug("[WalletContextProvider] Coinbase adapter init error:", e);
       }
 
-      // 5. Trust Wallet
+      // 4. Trust Wallet
       try {
         adapterList.push(new TrustWalletAdapter());
       } catch (e) {
@@ -555,25 +547,13 @@ export const WalletContextProvider: FC<{ children: ReactNode }> = ({
     [network]
   );
 
-  // Only autoConnect if the stored session has not timed out (30m inactivity limit),
-  // and on mobile only if an established session already exists in storage.
-  // Prevents idle overnight sessions from silently staying authenticated across UTC days.
-  const shouldAutoConnect = useMemo(() => {
-    if (typeof window === "undefined") return false;
-    if (purgeExpiredWalletSessionOnBoot()) {
-      return false;
-    }
-    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-    const hasInjected = Boolean((window as any).phantom?.solana || (window as any).solana);
-    if (isMobile && !hasInjected) {
-      return Boolean(getStoredPhantomSession()?.publicKey);
-    }
-    return true;
-  }, []);
-
+  // Keep autoConnect enabled so:
+  // - After a 30m timeout boot purge (which already cleared `walletName` & MWA cache above),
+  //   boot stays cleanly logged out, AND clicking any wallet in WalletModal or MWA immediately connects.
+  // - Within 30m active sessions, desktop extensions, mobile deeplinks, and MWA silently restore on reload.
   return (
     <ConnectionProvider endpoint={endpoint} config={{ commitment: "confirmed" }}>
-      <WalletProvider wallets={wallets} autoConnect={shouldAutoConnect}>
+      <WalletProvider wallets={wallets} autoConnect={true}>
         <WalletModalProvider>
           <WalletExtensionWatcher />
           <PhantomMobileRedirectWatcher />

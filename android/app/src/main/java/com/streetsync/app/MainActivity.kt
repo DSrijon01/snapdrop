@@ -68,20 +68,29 @@ import com.streetsync.app.ui.theme.WebShellTheme
 
 class MainActivity : ComponentActivity() {
     private var webViewRef: WebView? = null
+    private var pendingDeepLinkIntent: Intent? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        val coldStartUrl = resolveTargetUrlFromIntent(intent)
         setContent {
             WebShellTheme {
                 WebShellScreen(
-                    onWebViewCreated = { webViewRef = it },
+                    initialUrlOverride = coldStartUrl,
+                    onWebViewCreated = { view ->
+                        webViewRef = view
+                        val pending = pendingDeepLinkIntent
+                        pendingDeepLinkIntent = null
+                        if (pending != null) {
+                            handleDeepLinkIntent(pending)
+                        }
+                    },
                 )
             }
         }
-        handleDeepLinkIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -90,11 +99,50 @@ class MainActivity : ComponentActivity() {
         handleDeepLinkIntent(intent)
     }
 
+    private fun resolveTargetUrlFromIntent(intent: Intent?): String? {
+        val uri = intent?.data ?: return null
+        val scheme = uri.scheme?.lowercase() ?: return null
+        val baseHost = (BuildConfig.SOLANA_MOBILE_URL.trim().ifBlank { "https://streetsync-ss.com/" }).removeSuffix("/")
+
+        return when (scheme) {
+            "streetsync" -> {
+                val query = uri.query
+                val hostPart = uri.host?.takeIf { it.isNotBlank() } ?: ""
+                val pathPart = uri.path?.removePrefix("/") ?: ""
+                val fullPath = when {
+                    hostPart.isNotBlank() && pathPart.isNotBlank() -> "$hostPart/$pathPart"
+                    hostPart.isNotBlank() && hostPart != "callback" -> hostPart
+                    hostPart == "callback" -> "callback"
+                    else -> pathPart
+                }
+                if (!query.isNullOrBlank()) {
+                    if (fullPath.isNotBlank()) "$baseHost/$fullPath?$query" else "$baseHost/?$query"
+                } else {
+                    if (fullPath.isNotBlank()) "$baseHost/$fullPath" else baseHost
+                }
+            }
+            "https", "http" -> {
+                val scopeHost = baseHost.toUri().host.orEmpty().removePrefix("www.").lowercase()
+                val incomingHost = uri.host.orEmpty().removePrefix("www.").lowercase()
+                if (incomingHost.isNotBlank() && (incomingHost == scopeHost || incomingHost.endsWith(".$scopeHost"))) {
+                    uri.toString()
+                } else {
+                    null
+                }
+            }
+            else -> null
+        }
+    }
+
     private fun handleDeepLinkIntent(intent: Intent?) {
         val uri = intent?.data ?: return
         Log.i(TAG, "Incoming deep link: $uri")
         val scheme = uri.scheme?.lowercase() ?: return
-        val webView = webViewRef ?: return
+        val webView = webViewRef
+        if (webView == null) {
+            pendingDeepLinkIntent = intent
+            return
+        }
 
         if (scheme == "streetsync") {
             val query = uri.query
@@ -154,6 +202,7 @@ class MainActivity : ComponentActivity() {
             val query = uri.query
             val isWalletCallback = query?.contains("nonce") == true ||
                     query?.contains("phantom_encryption_public_key") == true ||
+                    query?.contains("solflare_encryption_public_key") == true ||
                     query?.contains("errorCode") == true
 
             webView.post {
@@ -198,20 +247,25 @@ class MainActivity : ComponentActivity() {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun WebShellScreen(
+    initialUrlOverride: String? = null,
     onWebViewCreated: (WebView) -> Unit = {},
 ) {
     val context = LocalContext.current
-    val startUrl = remember { normalizeHttpUrl() }
+    val baseStartUrl = remember { normalizeHttpUrl() }
+    val startUrl = remember(initialUrlOverride, baseStartUrl) {
+        initialUrlOverride?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: baseStartUrl
+    }
     if (startUrl == null) {
         Log.e(TAG, "SOLANA_MOBILE_URL is not a valid http(s) URL")
         return
     }
-    val scopeHost = remember(startUrl) { startUrl.toUri().host.orEmpty() }
+    val scopeHost = remember(baseStartUrl, startUrl) { (baseStartUrl ?: startUrl).toUri().host.orEmpty() }
 
     var progress by remember { mutableFloatStateOf(0f) }
     var isLoading by remember { mutableStateOf(true) }
     var hasError by remember { mutableStateOf(false) }
     var showSplash by remember { mutableStateOf(true) }
+    var canGoBack by remember { mutableStateOf(false) }
 
     val webView =
         remember {
@@ -247,8 +301,9 @@ fun WebShellScreen(
                     builtInZoomControls = false
                     displayZoomControls = false
                     javaScriptCanOpenWindowsAutomatically = true
-                    // Keep in single window so external browser popups are not triggered unnecessarily
-                    setSupportMultipleWindows(false)
+                    // Enable multi-window handoff so WebShellChromeClient.onCreateWindow opens
+                    // target="_blank" and window.open() links cleanly in the system browser.
+                    setSupportMultipleWindows(true)
                     // Disable offscreenPreRaster to avoid Android low memory killer dropping GPU raster
                     offscreenPreRaster = false
                 }
@@ -260,7 +315,7 @@ fun WebShellScreen(
                         fun isNativeApp(): Boolean = true
 
                         @android.webkit.JavascriptInterface
-                        fun getAppVersion(): String = "1.0.7"
+                        fun getAppVersion(): String = BuildConfig.VERSION_NAME
                     },
                     "StreetSyncNative",
                 )
@@ -296,6 +351,16 @@ fun WebShellScreen(
                             hasError = false
                             isLoading = false
                             showSplash = false
+                            canGoBack = view.canGoBack()
+                        }
+
+                        override fun doUpdateVisitedHistory(
+                            view: WebView?,
+                            url: String?,
+                            isReload: Boolean,
+                        ) {
+                            super.doUpdateVisitedHistory(view, url, isReload)
+                            canGoBack = view?.canGoBack() == true
                         }
 
                         override fun onReceivedError(
@@ -322,8 +387,12 @@ fun WebShellScreen(
         }
     }
 
-    BackHandler(enabled = webView.canGoBack()) {
-        webView.goBack()
+    BackHandler(enabled = canGoBack) {
+        if (webView.canGoBack()) {
+            webView.goBack()
+        } else {
+            canGoBack = false
+        }
     }
 
     WebViewLayer(

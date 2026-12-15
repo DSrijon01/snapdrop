@@ -20,6 +20,7 @@ import {
   isSessionInactiveExpired,
   isUserActivelyPresent,
   markSessionExpiredNotice,
+  MWA_AUTH_CACHE_KEY,
   peekSessionExpiredNotice,
   recordUserActivity,
   SESSION_EXPIRED_EVENT,
@@ -100,6 +101,7 @@ export function WalletActivityTracker() {
         try {
           localStorage.removeItem("walletName");
           localStorage.removeItem("streetsync_solana_auth_user");
+          localStorage.removeItem(MWA_AUTH_CACHE_KEY);
           window.dispatchEvent(new Event("streetsync_auth_changed"));
           window.dispatchEvent(new CustomEvent("street_sync_close_all_modals"));
           window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));

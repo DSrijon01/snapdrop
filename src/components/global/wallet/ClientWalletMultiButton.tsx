@@ -17,7 +17,7 @@ const BaseWalletMultiButton = dynamic(
 );
 
 export const ClientWalletMultiButton = (props: any) => {
-  const { connected, wallets, select, connect } = useWallet();
+  const { connected, wallet, wallets, select, connect } = useWallet();
   const { setVisible } = useWalletModal();
   const [showInstallModal, setShowInstallModal] = useState(false);
   const [hasPendingInstall, setHasPendingInstall] = useState(false);
@@ -38,10 +38,11 @@ export const ClientWalletMultiButton = (props: any) => {
 
       // If mobile session exists in storage but wallet adapter is not yet connected, auto-connect
       if (hasSession && !connected) {
-        select(PhantomMobileWalletName);
-        setTimeout(() => {
+        if (wallet?.adapter.name === PhantomMobileWalletName) {
           connect().catch(() => {});
-        }, 50);
+        } else {
+          select(PhantomMobileWalletName);
+        }
       }
 
       setIsStandalone(isStandaloneApp());
@@ -67,14 +68,17 @@ export const ClientWalletMultiButton = (props: any) => {
         window.removeEventListener("street_sync_close_all_modals", handleCloseModals);
       };
     }
-  }, [connected, select, connect, setVisible]);
+  }, [connected, wallet, select, connect, setVisible]);
 
   const handleClick = () => {
     // If mobile session exists but disconnected, connect directly without showing any wallet selector
     if (hasMobileSession && !connected) {
       PhantomMobileWalletAdapter.markExplicitUserInteraction();
-      select(PhantomMobileWalletName);
-      connect().catch(() => {});
+      if (wallet?.adapter.name === PhantomMobileWalletName) {
+        connect().catch(() => {});
+      } else {
+        select(PhantomMobileWalletName);
+      }
       return;
     }
     const isMobile = typeof window !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);

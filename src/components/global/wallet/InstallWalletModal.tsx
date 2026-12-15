@@ -23,7 +23,7 @@ export const InstallWalletModal: FC<InstallWalletModalProps> = ({
   onClose,
   onOpenStandardModal,
 }) => {
-  const { wallets, select, connect } = useWallet();
+  const { wallets, wallet, select, connect } = useWallet();
   const [installStarted, setInstallStarted] = useState(false);
   const [isReloading, setIsReloading] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
@@ -88,11 +88,17 @@ export const InstallWalletModal: FC<InstallWalletModalProps> = ({
       (w) => w.adapter.name === "Mobile Wallet Adapter"
     );
     if (mwaWallet) {
-      select(mwaWallet.adapter.name);
-      connect().catch((err) => {
-        console.debug("MWA connect note:", err);
-      });
       onClose();
+      // If MWA is already the selected adapter, invoke connect() directly;
+      // otherwise select() triggers WalletProvider's user-selection connect cleanly
+      // without hitting WalletNotSelectedError on a stale closure.
+      if (wallet?.adapter.name === mwaWallet.adapter.name) {
+        connect().catch((err) => {
+          console.debug("MWA connect note:", err);
+        });
+      } else {
+        select(mwaWallet.adapter.name);
+      }
     } else {
       onOpenStandardModal();
     }
@@ -275,27 +281,42 @@ export const InstallWalletModal: FC<InstallWalletModalProps> = ({
                     </button>
                   </>
                 ) : isApp || isMobile || isAndroid ? (
-                  /* CONVENTIONAL MOBILE BROWSER (Chrome, Safari, Firefox): Clean, simple Connect -> Return */
+                  /* CONVENTIONAL MOBILE BROWSER (Chrome, Safari, Firefox) & SOLANA MOBILE WEBSHELL */
                   <>
-                    {/* Primary Button: Connect Phantom */}
+                    {/* Inside Solana Mobile WebShell / Android: surface native MWA / Seed Vault first */}
+                    {isApp && (
+                      <button
+                        onClick={handleConnectMwa}
+                        className="w-full py-3.5 px-4 bg-primary text-primary-foreground font-display uppercase tracking-wider font-black text-sm rounded-xl hover:bg-primary/90 active:scale-[0.98] transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/25 cursor-pointer"
+                      >
+                        <Smartphone className="w-4 h-4" />
+                        <span>Solana Mobile (MWA / Seed Vault)</span>
+                      </button>
+                    )}
+
+                    {/* Primary Button on Mobile Web (secondary fallback inside Android WebShell): Connect Phantom */}
                     <button
                       onClick={handleOpenPhantomApp}
-                      className="w-full py-3.5 px-4 bg-primary text-primary-foreground font-display uppercase tracking-wider font-black text-sm rounded-xl hover:bg-primary/90 active:scale-[0.98] transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/25 cursor-pointer"
+                      className={
+                        isApp
+                          ? "w-full py-3 px-4 bg-secondary text-secondary-foreground font-display uppercase tracking-wider font-bold text-xs rounded-xl hover:bg-secondary/80 active:scale-[0.98] transition-all flex items-center justify-center gap-2 border border-border shadow-sm cursor-pointer"
+                          : "w-full py-3.5 px-4 bg-primary text-primary-foreground font-display uppercase tracking-wider font-black text-sm rounded-xl hover:bg-primary/90 active:scale-[0.98] transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/25 cursor-pointer"
+                      }
                     >
-                      <Zap className="w-4 h-4 fill-primary-foreground" />
+                      <Zap className={isApp ? "w-4 h-4 text-primary fill-primary" : "w-4 h-4 fill-primary-foreground"} />
                       <span>Connect Phantom</span>
                     </button>
 
-                    {/* Download Phantom if not installed */}
-                    <a
-                      href={isIOS ? "https://apps.apple.com/app/phantom-solana-wallet/id1598432977" : "https://play.google.com/store/apps/details?id=app.phantom"}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full py-3 px-4 bg-secondary text-secondary-foreground font-display uppercase tracking-wider font-bold text-xs rounded-xl hover:bg-secondary/80 active:scale-[0.98] transition-all flex items-center justify-center gap-2 border border-border shadow-sm cursor-pointer"
-                    >
-                      <ExternalLink className="w-4 h-4 text-muted-foreground" />
-                      <span>Download Phantom ({isIOS ? "App Store" : "Google Play"})</span>
-                    </a>
+                    {/* Solana Mobile Wallet Adapter (Android Browser) */}
+                    {isAndroid && !isApp && (
+                      <button
+                        onClick={handleConnectMwa}
+                        className="w-full py-3 px-4 bg-secondary text-secondary-foreground font-display uppercase tracking-wider font-bold text-xs rounded-xl hover:bg-secondary/80 active:scale-[0.98] transition-all flex items-center justify-center gap-2 border border-border shadow-sm cursor-pointer"
+                      >
+                        <Smartphone className="w-4 h-4 text-primary" />
+                        <span>Solana Mobile (MWA / Seed Vault)</span>
+                      </button>
+                    )}
 
                     {/* Connect Solflare */}
                     <button
@@ -306,16 +327,16 @@ export const InstallWalletModal: FC<InstallWalletModalProps> = ({
                       <span>Connect Solflare</span>
                     </button>
 
-                    {/* Solana Mobile Wallet Adapter (Android Only) */}
-                    {(isAndroid || isApp) && (
-                      <button
-                        onClick={handleConnectMwa}
-                        className="w-full py-2.5 px-4 bg-muted/60 text-muted-foreground font-display uppercase tracking-wider font-bold text-xs rounded-xl hover:bg-muted active:scale-[0.98] transition-all flex items-center justify-center gap-2 border border-border cursor-pointer"
-                      >
-                        <Smartphone className="w-4 h-4 text-primary" />
-                        <span>Solana Mobile (MWA / Seed Vault)</span>
-                      </button>
-                    )}
+                    {/* Download Phantom if not installed */}
+                    <a
+                      href={isIOS ? "https://apps.apple.com/app/phantom-solana-wallet/id1598432977" : "https://play.google.com/store/apps/details?id=app.phantom"}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full py-2.5 px-4 bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground font-display uppercase tracking-wider font-bold text-xs rounded-xl active:scale-[0.98] transition-all flex items-center justify-center gap-2 border border-border/50 cursor-pointer"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 text-muted-foreground" />
+                      <span>Download Phantom ({isIOS ? "App Store" : "Google Play"})</span>
+                    </a>
 
                     <button
                       onClick={onOpenStandardModal}

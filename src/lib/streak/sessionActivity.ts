@@ -19,6 +19,7 @@ export const SESSION_EXPIRED_EVENT = "streetsync_session_expired";
 const ACTIVITY_WRITE_THROTTLE_MS = 15_000;
 const MOBILE_SESSION_KEY = "street_sync_phantom_mobile_session";
 const MOBILE_DAPP_KEYS_KEY = "street_sync_phantom_dapp_keys";
+export const MWA_AUTH_CACHE_KEY = "SolanaMobileWalletAdapterDefaultAuthorizationCache";
 
 let lastMemoryWriteAt = 0;
 
@@ -120,8 +121,21 @@ function isIncomingMobileWalletCallback(): boolean {
     const params = new URLSearchParams(window.location.search);
     return Boolean(
       params.get("phantom_encryption_public_key") ||
+        params.get("solflare_encryption_public_key") ||
         (params.get("nonce") && params.get("data"))
     );
+  } catch {
+    return false;
+  }
+}
+
+export function hasStoredMwaAuthorization(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const raw = localStorage.getItem(MWA_AUTH_CACHE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { accounts?: unknown[] };
+    return Boolean(parsed && Array.isArray(parsed.accounts) && parsed.accounts.length > 0);
   } catch {
     return false;
   }
@@ -158,7 +172,8 @@ export function purgeExpiredWalletSessionOnBoot(): boolean {
       } catch {}
     }
 
-    const hasStoredSession = hasDesktopStoredWallet || Boolean(rawMobileSession);
+    const hasMwaCache = Boolean(localStorage.getItem(MWA_AUTH_CACHE_KEY));
+    const hasStoredSession = hasDesktopStoredWallet || Boolean(rawMobileSession) || hasMwaCache;
     if (!hasStoredSession) return false;
 
     const now = Date.now();
@@ -179,6 +194,7 @@ export function purgeExpiredWalletSessionOnBoot(): boolean {
     localStorage.removeItem("streetsync_solana_auth_user");
     localStorage.removeItem(MOBILE_SESSION_KEY);
     localStorage.removeItem(MOBILE_DAPP_KEYS_KEY);
+    localStorage.removeItem(MWA_AUTH_CACHE_KEY);
     sessionStorage.removeItem(MOBILE_DAPP_KEYS_KEY);
     sessionStorage.removeItem("street_sync_temp_dapp_pubkey");
     sessionStorage.removeItem("street_sync_temp_dapp_seckey");

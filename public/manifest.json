@@ -39,7 +39,7 @@
       "name": "Marketplace",
       "short_name": "Market",
       "description": "Explore digital collectibles and trade assets",
-      "url": "./marketplace",
+      "url": "./",
       "icons": [{ "src": "./pwa-192x192.png", "sizes": "192x192" }]
     },
     {
