@@ -115,36 +115,122 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{
             __html: `
               (function() {
-                window.addEventListener('error', function(e) {
-                  if (e.target && e.target.tagName === 'LINK' && e.target.rel === 'stylesheet') {
-                    console.warn('[StreetSync] Stylesheet load error detected:', e.target.href);
-                    try {
-                      var key = 'street_sync_css_retry';
-                      var now = Date.now();
-                      var last = parseInt(sessionStorage.getItem(key) || '0', 10);
-                      if (now - last > 15000) {
-                        sessionStorage.setItem(key, String(now));
-                        if (window.caches && caches.keys) {
-                          caches.keys().then(function(keys) {
-                            return Promise.all(keys.map(function(k) { return caches.delete(k); }));
-                          }).finally(function() {
-                            window.location.reload();
-                          });
-                        } else {
-                          window.location.reload();
+                var TS_KEY = 'street_sync_recovery_ts';
+                var COUNT_KEY = 'street_sync_recovery_count';
+
+                // Clean temporary cache-bust query param once fresh HTML is loaded
+                try {
+                  var initUrl = new URL(window.location.href);
+                  if (initUrl.searchParams.has('_ss_r')) {
+                    initUrl.searchParams.delete('_ss_r');
+                    window.history.replaceState({}, document.title, initUrl.pathname + (initUrl.search || '') + (initUrl.hash || ''));
+                  }
+                } catch(e) {}
+
+                function isStylesLoaded() {
+                  try {
+                    var loaded = getComputedStyle(document.documentElement)
+                      .getPropertyValue('--street-sync-styles-loaded')
+                      .trim();
+                    if (loaded === '1') return true;
+                    var links = document.querySelectorAll('link[rel="stylesheet"]');
+                    if (links.length === 0) return true;
+                    for (var i = 0; i < links.length; i++) {
+                      try {
+                        if (links[i].sheet && links[i].sheet.cssRules && links[i].sheet.cssRules.length > 0) {
+                          return true;
                         }
+                      } catch(secErr) {
+                        // Cross-origin stylesheet loaded successfully
+                        return true;
                       }
-                    } catch(err) {}
+                    }
+                    return false;
+                  } catch(e) {
+                    return true;
+                  }
+                }
+
+                function triggerCacheBustedRecovery(reason) {
+                  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+                  try {
+                    var now = Date.now();
+                    var last = parseInt(sessionStorage.getItem(TS_KEY) || '0', 10);
+                    var count = parseInt(sessionStorage.getItem(COUNT_KEY) || '0', 10);
+                    if (now - last > 60000) count = 0;
+                    if (count >= 2 || (now - last < 10000)) return;
+                    sessionStorage.setItem(TS_KEY, String(now));
+                    sessionStorage.setItem(COUNT_KEY, String(count + 1));
+                  } catch(e) {}
+
+                  console.warn('[StreetSync] Recovering from stale deployment (' + reason + ')...');
+
+                  var navigateFresh = function() {
+                    try {
+                      var nextUrl = new URL(window.location.href);
+                      nextUrl.searchParams.set('_ss_r', String(Date.now()));
+                      window.location.replace(nextUrl.toString());
+                    } catch(e) {
+                      window.location.reload();
+                    }
+                  };
+
+                  var tasks = [];
+                  if (window.caches && caches.keys) {
+                    tasks.push(
+                      caches.keys().then(function(keys) {
+                        return Promise.all(keys.map(function(k) { return caches.delete(k); }));
+                      }).catch(function() {})
+                    );
+                  }
+                  if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+                    tasks.push(
+                      navigator.serviceWorker.getRegistrations().then(function(regs) {
+                        return Promise.all(regs.map(function(r) { return r.update().catch(function() {}); }));
+                      }).catch(function() {})
+                    );
+                  }
+                  if (tasks.length > 0) {
+                    Promise.all(tasks).finally(navigateFresh);
+                  } else {
+                    navigateFresh();
+                  }
+                }
+
+                function verifyStylesOrRecover(reason) {
+                  if (!isStylesLoaded()) {
+                    triggerCacheBustedRecovery(reason);
+                  } else {
+                    try { sessionStorage.setItem(COUNT_KEY, '0'); } catch(e) {}
+                  }
+                }
+
+                window.addEventListener('error', function(e) {
+                  var t = e.target;
+                  if (!t || !t.tagName) return;
+                  if (t.tagName === 'LINK' && t.rel === 'stylesheet') {
+                    triggerCacheBustedRecovery('stylesheet-404');
+                  } else if (t.tagName === 'SCRIPT' && t.src && t.src.indexOf('/_next/static/') !== -1) {
+                    triggerCacheBustedRecovery('chunk-404');
                   }
                 }, true);
+
+                window.addEventListener('load', function() {
+                  verifyStylesOrRecover('load-missing-css');
+                });
+
                 window.addEventListener('pageshow', function(e) {
-                  if (e.persisted) {
-                    try {
-                      var loaded = getComputedStyle(document.documentElement).getPropertyValue('--street-sync-styles-loaded').trim();
-                      if (!loaded || loaded !== '1') {
-                        window.location.reload();
-                      }
-                    } catch(err) {}
+                  // Check BOTH BFCache restores (persisted=true) AND cold iOS WKWebView tab restores
+                  setTimeout(function() {
+                    verifyStylesOrRecover(e.persisted ? 'bfcache-missing-css' : 'pageshow-missing-css');
+                  }, 150);
+                });
+
+                document.addEventListener('visibilitychange', function() {
+                  if (document.visibilityState === 'visible' && document.readyState === 'complete') {
+                    setTimeout(function() {
+                      verifyStylesOrRecover('wake-missing-css');
+                    }, 150);
                   }
                 });
               })();
