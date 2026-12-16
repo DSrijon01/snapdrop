@@ -29,6 +29,83 @@ import {
 const INACTIVITY_CHECK_INTERVAL_MS = 30_000;
 let bootExpiryToastShown = false;
 
+function AnimatedYellowClockIcon() {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-yellow-400/15 border border-yellow-500/40"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        className="h-4 w-4"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <circle cx="12" cy="12" r="9.25" fill="#FACC15" fillOpacity="0.18">
+          <animate
+            attributeName="fill-opacity"
+            values="0.12;0.3;0.12"
+            dur="3.6s"
+            repeatCount="indefinite"
+          />
+        </circle>
+        <circle
+          cx="12"
+          cy="12"
+          r="9.25"
+          stroke="#EAB308"
+          strokeWidth="2.1"
+        />
+        <line
+          x1="12"
+          y1="12"
+          x2="15.8"
+          y2="12"
+          stroke="#CA8A04"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        >
+          <animateTransform
+            attributeName="transform"
+            type="rotate"
+            from="0 12 12"
+            to="360 12 12"
+            dur="24s"
+            repeatCount="indefinite"
+          />
+        </line>
+        <line
+          x1="12"
+          y1="12"
+          x2="12"
+          y2="6.2"
+          stroke="#EAB308"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        >
+          <animateTransform
+            attributeName="transform"
+            type="rotate"
+            from="0 12 12"
+            to="360 12 12"
+            dur="6s"
+            repeatCount="indefinite"
+          />
+        </line>
+        <circle cx="12" cy="12" r="1.4" fill="#CA8A04" />
+      </svg>
+    </span>
+  );
+}
+
+function showSessionTimeoutToast() {
+  toast("Session timed out. Reconnect to resume.", {
+    id: "session-timeout-toast",
+    icon: <AnimatedYellowClockIcon />,
+    duration: 6000,
+  });
+}
+
 /**
  * Headless wallet session lifecycle & daily check-in tracker mounted once at root layout.
  *
@@ -71,11 +148,7 @@ export function WalletActivityTracker() {
     if (peekSessionExpiredNotice()) {
       bootExpiryToastShown = true;
       window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
-      toast("Session timed out. Reconnect to resume.", {
-        id: "session-timeout-toast",
-        icon: "⏱️",
-        duration: 6000,
-      });
+      showSessionTimeoutToast();
     }
   }, []);
 
@@ -115,11 +188,7 @@ export function WalletActivityTracker() {
         } catch {}
 
         if (showNotice) {
-          toast("Session timed out. Reconnect to resume.", {
-            id: "session-timeout-toast",
-            icon: "⏱️",
-            duration: 6000,
-          });
+          showSessionTimeoutToast();
         }
       } finally {
         isExpiringRef.current = false;
