@@ -6,8 +6,10 @@ import {
   detectWalletPlatform,
   diffUtcDateKeys,
   fetchLeaderboardProfiles,
+  getDateKeyForOffset,
   getLocalCachedProfiles,
-  getUtcDateKey,
+  getLocalTzOffsetMinutes,
+  getUserLocalDateKey,
   isValidSolanaAddress,
   LEADERBOARD_MAX_LIMIT,
   WalletProfileRecord,
@@ -130,7 +132,9 @@ export function useStreakLeaderboard(
   }, [loadProfiles]);
 
   const { rankedEntries, tierGroups, currentUserTopPercent } = useMemo(() => {
-    const todayKey = getUtcDateKey();
+    const nowDate = new Date();
+    const viewerTzOffset = getLocalTzOffsetMinutes(nowDate);
+    const viewerTodayKey = getUserLocalDateKey(nowDate);
     const mergedMap = new Map<string, WalletProfileRecord>();
 
     for (const rec of rawRecords) {
@@ -166,7 +170,9 @@ export function useStreakLeaderboard(
       );
       const spendingPoints = existing?.spendingPoints ?? 0;
       const bonusPoints = existing?.bonusPoints ?? 0;
-      const now = Date.now();
+      const now = nowDate.getTime();
+      const userTzOffset = existing?.tzOffsetMinutes ?? viewerTzOffset;
+      const userTodayKey = getDateKeyForOffset(nowDate, userTzOffset);
 
       mergedMap.set(addr, {
         walletAddress: addr,
@@ -175,7 +181,8 @@ export function useStreakLeaderboard(
         platform: existing?.platform || detectWalletPlatform(),
         firstSeenAt: existing?.firstSeenAt || now,
         lastSeenAt: existing?.lastSeenAt || now,
-        lastLoginDate: existing?.lastLoginDate || todayKey,
+        lastLoginDate: existing?.lastLoginDate || userTodayKey || viewerTodayKey,
+        tzOffsetMinutes: userTzOffset,
         streak,
         bestStreak,
         totalActiveDays,
@@ -189,12 +196,15 @@ export function useStreakLeaderboard(
     }
 
     const enriched = Array.from(mergedMap.values()).map((rec) => {
-      const daysGap = diffUtcDateKeys(rec.lastLoginDate, todayKey);
+      // Evaluate each wallet's daily streak liveness in THAT wallet's own timezone
+      // (legacy records without tzOffsetMinutes default to UTC offset 0).
+      const walletTodayKey = getDateKeyForOffset(nowDate, rec.tzOffsetMinutes ?? 0);
+      const daysGap = diffUtcDateKeys(rec.lastLoginDate, walletTodayKey);
       const isActiveToday = daysGap <= 0;
       const isStreakAlive = daysGap <= 1;
       const effectiveActiveStreak = isStreakAlive ? rec.streak : 0;
       // Strict daily login decay on leaderboard:
-      // Anyone who missed > 1 UTC day drops back to Level 1 immediately (no stale high-level parking)
+      // Anyone who missed > 1 local day drops back to Level 1 immediately (no stale high-level parking)
       const displayStreak =
         sortBy === "bestStreak"
           ? rec.bestStreak

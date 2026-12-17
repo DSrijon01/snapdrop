@@ -13,7 +13,11 @@ import {
   LeaderboardTierGroup,
   useStreakLeaderboard,
 } from "@/lib/streak/useStreakLeaderboard";
-import { getUtcDateKey, WalletProfileRecord } from "@/lib/streak/streakDb";
+import {
+  getLocalTzOffsetMinutes,
+  getUserLocalDateKey,
+  WalletProfileRecord,
+} from "@/lib/streak/streakDb";
 import { useLanguage } from "@/context/LanguageContext";
 
 const TIER_PREVIEW_LIMIT = 5;
@@ -29,7 +33,8 @@ function shortAddr(addr: string): string {
  * crowded-tier "Around You" slicing locally.
  */
 function buildLocalPreviewCrowd(): WalletProfileRecord[] {
-  const today = getUtcDateKey();
+  const today = getUserLocalDateKey();
+  const tzOffsetMinutes = getLocalTzOffsetMinutes();
   const baseTs = Date.now() - 86_400_000 * 40;
   const specs: Array<{ addr: string; streak: number; pts: number; offset: number }> = [
     // Level 7 (2 users)
@@ -65,6 +70,7 @@ function buildLocalPreviewCrowd(): WalletProfileRecord[] {
     firstSeenAt: baseTs + s.offset * 60_000,
     lastSeenAt: Date.now(),
     lastLoginDate: today,
+    tzOffsetMinutes,
     streak: s.streak,
     bestStreak: s.streak,
     totalActiveDays: s.streak,

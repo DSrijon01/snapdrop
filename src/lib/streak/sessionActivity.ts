@@ -5,7 +5,7 @@
  *
  * Ensures idle browser tabs left open overnight are automatically disconnected
  * after 30 minutes of inactivity instead of staying logged in indefinitely and
- * firing ghost check-ins at 00:00 UTC.
+ * firing ghost check-ins at local midnight.
  *
  * Cross-tab safe: persists the throttled last-activity timestamp in localStorage
  * so activity in any open Street Sync tab keeps the session alive across tabs.
@@ -174,10 +174,17 @@ export function purgeExpiredWalletSessionOnBoot(): boolean {
 
     const hasMwaCache = Boolean(localStorage.getItem(MWA_AUTH_CACHE_KEY));
     const hasStoredSession = hasDesktopStoredWallet || Boolean(rawMobileSession) || hasMwaCache;
-    if (!hasStoredSession) return false;
-
     const now = Date.now();
     const lastActivity = getLastUserActivityAt();
+
+    // Even if no wallet session is stored, purge any stale (>30m old) activity timestamp
+    // so a fresh wallet login on a new day is never misclassified as an expired idle session.
+    if (!hasStoredSession) {
+      if (lastActivity !== null && now - lastActivity >= SESSION_INACTIVITY_TIMEOUT_MS) {
+        clearUserActivityTimestamp();
+      }
+      return false;
+    }
 
     const expiredByActivity =
       lastActivity !== null && now - lastActivity >= SESSION_INACTIVITY_TIMEOUT_MS;

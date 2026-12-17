@@ -19,7 +19,11 @@ export const WALLET_PROFILES_COLLECTION = "wallet_profiles";
 export const LEADERBOARD_MAX_LIMIT = 50; // Matches firestore.rules isBoundedListQuery()
 const LEADERBOARD_CACHE_TTL_MS = 5 * 60 * 1000; // 5-minute cache to protect Spark Free Tier reads
 const REFRESH_THROTTLE_MS = 30 * 1000; // Minimum 30s between manual leaderboard refreshes
-const UPDATE_COOLDOWN_MS = 15 * 60 * 1000; // Matches firestore.rules 15-minute cooldown
+const UPDATE_COOLDOWN_MS = 15 * 60 * 1000; // Matches firestore.rules 15-minute cooldown (900,000 ms)
+const UPDATE_COOLDOWN_SKEW_BUFFER_MS = 5 * 1000; // 5s client/server clock skew margin
+const TZ_CHANGE_COOLDOWN_MS = 24 * 60 * 60 * 1000; // Matches firestore.rules 24h anti-spoof TZ lock
+const MIN_TZ_OFFSET_MINUTES = -720; // UTC-12:00
+const MAX_TZ_OFFSET_MINUTES = 840;  // UTC+14:00
 
 const LOCAL_DIRECTORY_KEY = "streetsync_wallet_profiles_cache_v1";
 const LEADERBOARD_SNAPSHOT_KEY = "streetsync_leaderboard_snapshot_v1";
@@ -34,7 +38,8 @@ export interface WalletProfileRecord {
   platform: WalletPlatform;
   firstSeenAt: number;
   lastSeenAt: number;
-  lastLoginDate: string; // YYYY-MM-DD (UTC)
+  lastLoginDate: string; // YYYY-MM-DD in user's local timezone (or UTC for legacy docs)
+  tzOffsetMinutes?: number; // Integer offset from UTC in minutes (-720..840), e.g. +420 for UTC+7
   streak: number;
   bestStreak: number;
   totalActiveDays: number;
@@ -49,8 +54,10 @@ export interface WalletProfileRecord {
 export interface WalletLoginSyncResult {
   profile: WalletProfileRecord | null;
   syncedToFirestore: boolean;
-  action: "created" | "updated" | "cached" | "cooldown" | "skipped";
+  action: "created" | "updated" | "cached" | "cooldown" | "skipped" | "error";
+  previousStreak?: number;
   retryAfterMs?: number;
+  error?: string;
 }
 
 // Level curve matching STREAK_LEVELS (10 levels)
@@ -64,6 +71,41 @@ export function computeLevelFromStreak(streak: number): number {
     }
   }
   return Math.min(10, Math.max(1, level));
+}
+
+export function clampTzOffsetMinutes(offsetMinutes: number): number {
+  if (!Number.isFinite(offsetMinutes)) return 0;
+  const clamped = Math.min(
+    MAX_TZ_OFFSET_MINUTES,
+    Math.max(MIN_TZ_OFFSET_MINUTES, Math.trunc(offsetMinutes))
+  );
+  // Normalize JavaScript -0 (from -(0) in UTC/London timezones) to +0 so Firestore
+  // always encodes tzOffsetMinutes as an integerValue instead of doubleValue(-0.0).
+  return clamped === 0 ? 0 : clamped;
+}
+
+/**
+ * Returns the browser's current timezone offset east of UTC in minutes
+ * (e.g. Bangkok UTC+7 -> +420, India UTC+5:30 -> +330, New York UTC-5 -> -300).
+ */
+export function getLocalTzOffsetMinutes(date: Date = new Date()): number {
+  return clampTzOffsetMinutes(-date.getTimezoneOffset());
+}
+
+/**
+ * Formats a Date into YYYY-MM-DD in the given UTC offset (minutes).
+ * Matches Firestore Security Rules `toUtcDateString(timestamp.value(request.time.toMillis() + tzOffset * 60000))` bit-for-bit.
+ */
+export function getDateKeyForOffset(
+  date: Date = new Date(),
+  tzOffsetMinutes: number = 0
+): string {
+  const safeOffset = clampTzOffsetMinutes(tzOffsetMinutes);
+  return new Date(date.getTime() + safeOffset * 60_000).toISOString().slice(0, 10);
+}
+
+export function getUserLocalDateKey(date: Date = new Date()): string {
+  return getDateKeyForOffset(date, getLocalTzOffsetMinutes(date));
 }
 
 export function getUtcDateKey(date: Date = new Date()): string {
@@ -169,6 +211,15 @@ function normalizeProfileDoc(
       ? rawPlatform
       : "web-desktop";
 
+  const rawTzOffset = data.tzOffsetMinutes;
+  const tzOffsetMinutes =
+    typeof rawTzOffset === "number" &&
+    Number.isInteger(rawTzOffset) &&
+    rawTzOffset >= MIN_TZ_OFFSET_MINUTES &&
+    rawTzOffset <= MAX_TZ_OFFSET_MINUTES
+      ? rawTzOffset
+      : undefined;
+
   return {
     walletAddress,
     displayName:
@@ -184,7 +235,8 @@ function normalizeProfileDoc(
     lastLoginDate:
       typeof data.lastLoginDate === "string" && data.lastLoginDate.length === 10
         ? data.lastLoginDate
-        : getUtcDateKey(),
+        : getDateKeyForOffset(new Date(now), tzOffsetMinutes ?? 0),
+    ...(tzOffsetMinutes !== undefined ? { tzOffsetMinutes } : {}),
     streak,
     bestStreak,
     totalActiveDays,
@@ -235,10 +287,11 @@ const inFlightWalletSync = new Map<string, Promise<WalletLoginSyncResult>>();
 /**
  * Phase 1 + Phase 2 wallet login sync against Firestore `/wallet_profiles/{walletAddress}`.
  *
- * Free-Tier Cost Design:
- * - Same UTC day already synced locally -> 0 Firestore reads, 0 Firestore writes.
- * - First check-in of a UTC day -> 1 read (`getDoc`) + at most 1 write (`setDoc` create or `updateDoc`).
- * - Strictly honors all 16 schema fields, `serverTimestamp()`, `ownerUid`, and 15-minute cooldown in `firestore.rules`.
+ * Timezone-Aware & Free-Tier Cost Design:
+ * - Evaluates daily check-ins in the user's local timezone (`tzOffsetMinutes`, locked for 24h against spoofing).
+ * - Same local day already synced locally -> 0 Firestore reads, 0 Firestore writes.
+ * - First check-in of a local day -> 1 read (`getDoc`) + at most 1 write (`setDoc` create or `updateDoc`).
+ * - Strictly honors all schema fields, `serverTimestamp()`, `ownerUid`, and 15-minute cooldown in `firestore.rules`.
  */
 export async function syncWalletProfileOnLogin(params: {
   walletAddress: string;
@@ -251,15 +304,23 @@ export async function syncWalletProfileOnLogin(params: {
     return { profile: null, syncedToFirestore: false, action: "skipped" };
   }
 
-  const todayUtc = getUtcDateKey();
+  const nowDate = new Date();
+  const browserTzOffset = getLocalTzOffsetMinutes(nowDate);
   const syncedDateKey = `streetsync_wp_synced_${walletAddress}`;
 
-  // 0-read / 0-write short-circuit if already synced today in this browser
+  // 0-read / 0-write short-circuit if already synced today in this browser & timezone
   if (!forceCheck && typeof window !== "undefined") {
     try {
-      const lastSyncedDate = localStorage.getItem(syncedDateKey);
+      const lastSyncedToken = localStorage.getItem(syncedDateKey);
       const cached = getLocalCachedProfile(walletAddress);
-      if (lastSyncedDate === todayUtc && cached && cached.lastLoginDate === todayUtc) {
+      const cachedTz = cached?.tzOffsetMinutes ?? browserTzOffset;
+      const expectedToday = getDateKeyForOffset(nowDate, cachedTz);
+      const expectedToken = `${expectedToday}:${cachedTz}`;
+      if (
+        cached &&
+        cached.lastLoginDate === expectedToday &&
+        (lastSyncedToken === expectedToken || lastSyncedToken === expectedToday)
+      ) {
         return { profile: cached, syncedToFirestore: true, action: "cached" };
       }
     } catch {}
@@ -286,8 +347,9 @@ export async function syncWalletProfileOnLogin(params: {
       const snap = await getDoc(docRef);
       const now = Date.now();
 
-      // CASE A: Brand new wallet -> Create initial Day-1 profile (1 write)
+      // CASE A: Brand new wallet -> Create initial Day-1 profile in user's local timezone (1 write)
       if (!snap.exists()) {
+        const createTodayKey = getDateKeyForOffset(new Date(now), browserTzOffset);
         const displayName = defaultDisplayName(walletAddress);
         const createPayload = {
           walletAddress,
@@ -296,7 +358,8 @@ export async function syncWalletProfileOnLogin(params: {
           platform,
           firstSeenAt: serverTimestamp(),
           lastSeenAt: serverTimestamp(),
-          lastLoginDate: todayUtc,
+          lastLoginDate: createTodayKey,
+          tzOffsetMinutes: browserTzOffset,
           streak: 1,
           bestStreak: 1,
           totalActiveDays: 1,
@@ -317,7 +380,8 @@ export async function syncWalletProfileOnLogin(params: {
           platform,
           firstSeenAt: now,
           lastSeenAt: now,
-          lastLoginDate: todayUtc,
+          lastLoginDate: createTodayKey,
+          tzOffsetMinutes: browserTzOffset,
           streak: 1,
           bestStreak: 1,
           totalActiveDays: 1,
@@ -332,7 +396,7 @@ export async function syncWalletProfileOnLogin(params: {
         writeLocalProfile(createdRecord);
         invalidateLeaderboardCache();
         try {
-          localStorage.setItem(syncedDateKey, todayUtc);
+          localStorage.setItem(syncedDateKey, `${createTodayKey}:${browserTzOffset}`);
         } catch {}
 
         return { profile: createdRecord, syncedToFirestore: true, action: "created" };
@@ -349,32 +413,44 @@ export async function syncWalletProfileOnLogin(params: {
 
       writeLocalProfile(existing);
 
-      // Already checked in today -> 0 writes!
-      if (existing.lastLoginDate >= todayUtc) {
+      const elapsedSinceLastWrite = now - existing.lastSeenAt;
+      // Honor firestore.rules 24h anti-spoof timezone lock:
+      // - Legacy docs (tzOffsetMinutes === undefined) adopt the user's browser timezone on next check-in.
+      // - Docs with a stored tzOffsetMinutes keep it unless >= 24h have elapsed (real travel).
+      const effectiveTzOffset =
+        existing.tzOffsetMinutes === undefined
+          ? browserTzOffset
+          : elapsedSinceLastWrite >= TZ_CHANGE_COOLDOWN_MS + UPDATE_COOLDOWN_SKEW_BUFFER_MS
+          ? browserTzOffset
+          : existing.tzOffsetMinutes;
+      const todayLocal = getDateKeyForOffset(new Date(now), effectiveTzOffset);
+
+      // Already checked in today in user's timezone -> 0 writes!
+      if (existing.lastLoginDate >= todayLocal) {
         try {
-          localStorage.setItem(syncedDateKey, todayUtc);
+          localStorage.setItem(syncedDateKey, `${todayLocal}:${effectiveTzOffset}`);
         } catch {}
         return { profile: existing, syncedToFirestore: true, action: "cached" };
       }
 
-      // Respect 15-minute server-side cooldown before sending updateDoc.
+      // Respect 15-minute server-side cooldown (plus 5s clock-skew buffer) before sending updateDoc.
       // Do NOT mark syncedDateKey so the client retries once the cooldown elapses.
-      const elapsedSinceLastWrite = now - existing.lastSeenAt;
-      if (elapsedSinceLastWrite < UPDATE_COOLDOWN_MS) {
+      const requiredCooldown = UPDATE_COOLDOWN_MS + UPDATE_COOLDOWN_SKEW_BUFFER_MS;
+      if (elapsedSinceLastWrite < requiredCooldown) {
         return {
           profile: existing,
           syncedToFirestore: false,
           action: "cooldown",
-          retryAfterMs: Math.max(1_000, UPDATE_COOLDOWN_MS - elapsedSinceLastWrite),
+          retryAfterMs: Math.max(1_000, requiredCooldown - elapsedSinceLastWrite),
         };
       }
 
-      // Compute deterministic new-UTC-day progression (matches firestore.rules Path B
+      // Compute deterministic new-local-day progression (matches firestore.rules Path B
       // isValidNewDayCheckIn / isValidNewDayProgression bit-for-bit across all devices,
       // including iOS Safari/Chrome sessions where Firebase Anonymous Auth UID rotates).
       // Immutable & owner-only fields (walletAddress, displayName, firstSeenAt,
       // spendingPoints, bonusPoints, ownerUid) are deliberately omitted from updateDoc.
-      const dayGap = diffUtcDateKeys(existing.lastLoginDate, todayUtc);
+      const dayGap = diffUtcDateKeys(existing.lastLoginDate, todayLocal);
       const nextStreak = dayGap === 1 ? Math.min(3650, existing.streak + 1) : 1;
       const nextBestStreak = Math.max(existing.bestStreak, nextStreak);
       const nextTotalActiveDays = Math.min(36500, existing.totalActiveDays + 1);
@@ -388,7 +464,8 @@ export async function syncWalletProfileOnLogin(params: {
         walletProvider: provider,
         platform,
         lastSeenAt: serverTimestamp(),
-        lastLoginDate: todayUtc,
+        lastLoginDate: todayLocal,
+        tzOffsetMinutes: effectiveTzOffset,
         streak: nextStreak,
         bestStreak: nextBestStreak,
         totalActiveDays: nextTotalActiveDays,
@@ -402,7 +479,8 @@ export async function syncWalletProfileOnLogin(params: {
         walletProvider: provider,
         platform,
         lastSeenAt: now,
-        lastLoginDate: todayUtc,
+        lastLoginDate: todayLocal,
+        tzOffsetMinutes: effectiveTzOffset,
         streak: nextStreak,
         bestStreak: nextBestStreak,
         totalActiveDays: nextTotalActiveDays,
@@ -414,16 +492,23 @@ export async function syncWalletProfileOnLogin(params: {
       writeLocalProfile(updatedRecord);
       invalidateLeaderboardCache();
       try {
-        localStorage.setItem(syncedDateKey, todayUtc);
+        localStorage.setItem(syncedDateKey, `${todayLocal}:${effectiveTzOffset}`);
       } catch {}
 
-      return { profile: updatedRecord, syncedToFirestore: true, action: "updated" };
+      return {
+        profile: updatedRecord,
+        syncedToFirestore: true,
+        action: "updated",
+        previousStreak: existing.streak,
+      };
     } catch (err) {
-      console.debug("[WalletActivity] syncWalletProfileOnLogin note:", err);
+      const errMsg = err instanceof Error ? err.message : String(err);
+      console.warn("[WalletActivity] Firestore syncWalletProfileOnLogin failed:", errMsg, err);
       return {
         profile: getLocalCachedProfile(walletAddress),
         syncedToFirestore: false,
-        action: "skipped",
+        action: "error",
+        error: errMsg,
       };
     }
   })();

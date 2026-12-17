@@ -20,15 +20,20 @@ rules_version = '2';
 //   - list: Authenticated users with mandatory limit (1..50) and no offset
 //           (prevents full-collection scrape / Spark Free Tier read exhaustion).
 //   - create: Authenticated owner creating their initial Day-1 profile on the
-//             exact server UTC date.
+//             exact server-verified local calendar date (via optional
+//             tzOffsetMinutes, defaulting to UTC / 0 for legacy clients).
 //   - update: Authenticated users after a 15-minute server-enforced write
-//             cooldown, strictly partitioned into two mutually exclusive paths:
+//             cooldown (900,000 ms via epoch-ms arithmetic), strictly
+//             partitioned into two mutually exclusive paths:
 //             * Path A (Same-Day Metadata Update): isWalletOwner(walletAddress)
-//               ONLY; freezes all streak/level/points fields; blocks non-owner
-//               cooldown-griefing or same-day displayName edits.
-//             * Path B (Deterministic New-Day UTC Check-In): any authenticated
+//               ONLY; freezes all streak/level/points fields and tzOffsetMinutes;
+//               blocks non-owner cooldown-griefing or same-day displayName edits.
+//             * Path B (Deterministic New-Day Local Check-In): any authenticated
 //               session (supports iOS WebKit UID rotation & cross-device login)
-//               ONLY when lastLoginDate strictly advances to server UTC today;
+//               ONLY when lastLoginDate strictly advances to the server-verified
+//               local calendar date; enforces 24h anti-spoof timezone lock
+//               (once tzOffsetMinutes is set, changes require >= 86,400,000 ms
+//               since prev.lastSeenAt; legacy docs without it may migrate once);
 //               enforces exact server-verified streak, level, bestStreak,
 //               totalActiveDays, loginPoints, and totalPoints math; freezes
 //               displayName for non-owner sessions to prevent defacement.
@@ -39,15 +44,17 @@ rules_version = '2';
 //   real name, physical address, or secrets). Any future private user data
 //   MUST be stored in a separate owner-only collection.
 //
-// Fields (16 required fields; extraneous fields strictly rejected):
+// Fields (16 required + 1 optional; extraneous fields strictly rejected):
 //   - walletAddress:   string    (required, immutable, == docId, Base58 32..44)
 //   - displayName:     string    (required, trimmed 1..24 chars; frozen on non-owner Path B)
 //   - walletProvider:  string    (required, trimmed 1..32 chars, e.g. Phantom, Solflare, MWA)
 //   - platform:        string    (required, enum: 'web-desktop' | 'web-mobile' | 'android-app')
-//   - firstSeenAt:     timestamp (required, immutable, == request.time on create)
-//   - lastSeenAt:      timestamp (required, == request.time on create and update)
-//   - lastLoginDate:   string    (required, YYYY-MM-DD length 10, exact server UTC date on create & Path B)
-//   - streak:          int       (required, == 1 on create; 1..3650; frozen on Path A; exact UTC progression on Path B)
+//   - firstSeenAt:     timestamp (required, immutable, == request.time on create, <= request.time)
+//   - lastSeenAt:      timestamp (required, == request.time on create and update, >= firstSeenAt)
+//   - lastLoginDate:   string    (required, YYYY-MM-DD length 10, exact server-verified local date on create & Path B)
+//   - tzOffsetMinutes: int       (optional, -720..840 [UTC-12..UTC+14]; defaults to 0 UTC if omitted;
+//                                 frozen on Path A; locked for 24h [86,400,000 ms] against spoofing on Path B)
+//   - streak:          int       (required, == 1 on create; 1..3650; frozen on Path A; exact local-day progression on Path B)
 //   - bestStreak:      int       (required, == 1 on create; 1..3650; max(prev.bestStreak, streak))
 //   - totalActiveDays: int       (required, == 1 on create; 1..36500; frozen on Path A; min(36500, prev+1) on Path B)
 //   - level:           int       (required, == 1 on create; 1..10; frozen on Path A; expectedLevelForStreak(streak) on Path B)
@@ -141,6 +148,22 @@ service cloud.firestore {
              dateStr.matches('^20[2-9][0-9]-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
     }
 
+    function isValidOptionalTzOffset(data) {
+      return !('tzOffsetMinutes' in data) ||
+             (data.tzOffsetMinutes is int &&
+              data.tzOffsetMinutes >= -720 &&
+              data.tzOffsetMinutes <= 840);
+    }
+
+    function resolvedTzOffset(data) {
+      return ('tzOffsetMinutes' in data &&
+              data.tzOffsetMinutes is int &&
+              data.tzOffsetMinutes >= -720 &&
+              data.tzOffsetMinutes <= 840)
+        ? data.tzOffsetMinutes
+        : 0;
+    }
+
     function pad2(n) {
       return n < 10 ? '0' + string(n) : string(n);
     }
@@ -162,11 +185,11 @@ service cloud.firestore {
              s >= 2 ? 2 : 1;
     }
 
-    // Free-tier write-loop DoS guard: max 1 update per 15 minutes per wallet (<= 96/day)
+    // Free-tier write-loop DoS guard: max 1 update per 15 minutes (900,000 ms) per wallet (<= 96/day)
     function hasCooldownElapsed() {
       return 'lastSeenAt' in resource.data &&
              resource.data.lastSeenAt is timestamp &&
-             request.time >= resource.data.lastSeenAt + duration.value(15, 'm');
+             request.time.toMillis() >= resource.data.lastSeenAt.toMillis() + 900000;
     }
 
     // Bounded list query guard: blocks unbounded scrapes and REST offset read-amplification
@@ -183,7 +206,7 @@ service cloud.firestore {
     // ========================================================================
 
     function isValidWalletProfile(data, walletAddress) {
-      let allowedFields = [
+      let requiredFields = [
         'walletAddress',
         'displayName',
         'walletProvider',
@@ -201,9 +224,28 @@ service cloud.firestore {
         'totalPoints',
         'ownerUid'
       ];
+      let allowedFields = [
+        'walletAddress',
+        'displayName',
+        'walletProvider',
+        'platform',
+        'firstSeenAt',
+        'lastSeenAt',
+        'lastLoginDate',
+        'tzOffsetMinutes',
+        'streak',
+        'bestStreak',
+        'totalActiveDays',
+        'level',
+        'loginPoints',
+        'spendingPoints',
+        'bonusPoints',
+        'totalPoints',
+        'ownerUid'
+      ];
 
       return hasOnlyAllowedFields(allowedFields) &&
-             hasRequiredFields(allowedFields) &&
+             hasRequiredFields(requiredFields) &&
              isValidWalletAddress(walletAddress) &&
              data.walletAddress is string &&
              data.walletAddress == walletAddress &&
@@ -216,6 +258,7 @@ service cloud.firestore {
              data.lastSeenAt == request.time &&
              data.lastSeenAt >= data.firstSeenAt &&
              isValidLoginDateFormat(data.lastLoginDate) &&
+             isValidOptionalTzOffset(data) &&
              data.streak is int &&
              data.streak >= 1 &&
              data.streak <= 3650 &&
@@ -246,10 +289,13 @@ service cloud.firestore {
     }
 
     function isValidWalletProfileCreate(data, walletAddress) {
+      let tzOffset = resolvedTzOffset(data);
+      let todayLocal = toUtcDateString(timestamp.value(request.time.toMillis() + (tzOffset * 60000)));
+
       return isValidWalletProfile(data, walletAddress) &&
              uidUnchanged() &&
              data.firstSeenAt == request.time &&
-             data.lastLoginDate == toUtcDateString(request.time) &&
+             data.lastLoginDate == todayLocal &&
              data.streak == 1 &&
              data.bestStreak == 1 &&
              data.totalActiveDays == 1 &&
@@ -261,11 +307,15 @@ service cloud.firestore {
     }
 
     // Path A — Same-Day Metadata Update (wallet owner ONLY)
-    // Freezes all streak/level/scoring fields; prevents non-owner cooldown-griefing
-    // and same-day displayName defacement.
+    // Freezes all streak/level/scoring fields and tzOffsetMinutes; prevents non-owner
+    // cooldown-griefing and same-day displayName defacement.
     function isValidSameDayUpdate(data, prev, walletAddress) {
       return isWalletOwner(walletAddress) &&
              'lastLoginDate' in prev && data.lastLoginDate == prev.lastLoginDate &&
+             (
+               (!('tzOffsetMinutes' in prev) && !('tzOffsetMinutes' in data)) ||
+               ('tzOffsetMinutes' in prev && 'tzOffsetMinutes' in data && data.tzOffsetMinutes == prev.tzOffsetMinutes)
+             ) &&
              'streak' in prev && data.streak == prev.streak &&
              'bestStreak' in prev && data.bestStreak == prev.bestStreak &&
              'totalActiveDays' in prev && data.totalActiveDays == prev.totalActiveDays &&
@@ -276,11 +326,30 @@ service cloud.firestore {
              'totalPoints' in prev && data.totalPoints == prev.totalPoints;
     }
 
-    // Path B (inner math) — Deterministic New-Day UTC Progression
-    // Called only after isValidNewDayCheckIn validates all prev field types/bounds.
+    // Anti-spoof timezone lock for Path B:
+    // - Legacy docs without tzOffsetMinutes may adopt one (or stay UTC / omitted).
+    // - Once tzOffsetMinutes is set, it cannot be removed and cannot change until
+    //   at least 24 real hours (86,400,000 ms) have elapsed since prev.lastSeenAt.
+    function isValidTzOffsetTransition(data, prev) {
+      return !('tzOffsetMinutes' in prev) ||
+             (
+               'tzOffsetMinutes' in data &&
+               (
+                 data.tzOffsetMinutes == prev.tzOffsetMinutes ||
+                 ('lastSeenAt' in prev &&
+                  prev.lastSeenAt is timestamp &&
+                  request.time.toMillis() >= prev.lastSeenAt.toMillis() + 86400000)
+               )
+             );
+    }
+
+    // Path B (inner math) — Deterministic New-Day Local Progression
+    // Called only after isValidNewDayCheckIn validates prev field types/bounds and TZ lock.
     function isValidNewDayProgression(data, prev, walletAddress) {
-      let todayUtc = toUtcDateString(request.time);
-      let yesterdayUtc = toUtcDateString(request.time - duration.value(24, 'h'));
+      let tzOffset = resolvedTzOffset(data);
+      let localNowMs = request.time.toMillis() + (tzOffset * 60000);
+      let todayLocal = toUtcDateString(timestamp.value(localNowMs));
+      let yesterdayLocal = toUtcDateString(timestamp.value(localNowMs - 86400000));
       let expectedConsecutiveStreak = (prev.streak + 1) > 3650 ? 3650 : (prev.streak + 1);
       let expectedTotalActiveDays = (prev.totalActiveDays + 1) > 36500 ? 36500 : (prev.totalActiveDays + 1);
       let dailyGain = (100 + (data.streak * 10)) > 2500 ? 2500 : (100 + (data.streak * 10));
@@ -288,11 +357,11 @@ service cloud.firestore {
         ? 10000000
         : (prev.loginPoints + dailyGain);
 
-      return data.lastLoginDate == todayUtc &&
+      return data.lastLoginDate == todayLocal &&
              data.lastLoginDate > prev.lastLoginDate &&
              (
-               (prev.lastLoginDate == yesterdayUtc && data.streak == expectedConsecutiveStreak) ||
-               (prev.lastLoginDate < yesterdayUtc && data.streak == 1)
+               (prev.lastLoginDate == yesterdayLocal && data.streak == expectedConsecutiveStreak) ||
+               (prev.lastLoginDate < yesterdayLocal && data.streak == 1)
              ) &&
              data.level == expectedLevelForStreak(data.streak) &&
              data.bestStreak == (data.streak > prev.bestStreak ? data.streak : prev.bestStreak) &&
@@ -303,7 +372,7 @@ service cloud.firestore {
               ('displayName' in prev && data.displayName == prev.displayName));
     }
 
-    // Path B — Deterministic New-Day UTC Check-In (works across any authenticated device/browser)
+    // Path B — Deterministic New-Day Local Check-In (works across any authenticated device/browser)
     function isValidNewDayCheckIn(data, prev, walletAddress) {
       return isAuthenticated() &&
              'lastLoginDate' in prev && isValidLoginDateFormat(prev.lastLoginDate) &&
@@ -311,6 +380,7 @@ service cloud.firestore {
              'bestStreak' in prev && prev.bestStreak is int && prev.bestStreak >= 1 && prev.bestStreak <= 3650 &&
              'totalActiveDays' in prev && prev.totalActiveDays is int && prev.totalActiveDays >= 1 && prev.totalActiveDays <= 36500 &&
              'loginPoints' in prev && prev.loginPoints is int && prev.loginPoints >= 100 && prev.loginPoints <= 10000000 &&
+             isValidTzOffsetTransition(data, prev) &&
              isValidNewDayProgression(data, prev, walletAddress);
     }
 
@@ -348,14 +418,15 @@ service cloud.firestore {
       // Leaderboard list queries strictly bounded to <= 50 docs and offset == 0/null
       allow list: if isAuthenticated() && isBoundedListQuery();
 
-      // Day-1 wallet profile creation by authenticated user (exact server UTC date)
+      // Day-1 wallet profile creation by authenticated user (exact server-verified local date)
       allow create: if isAuthenticated() &&
                        isValidWalletProfileCreate(request.resource.data, walletAddress);
 
       // Strictly validated two-path updates with 15-minute cooldown & immutable guards:
-      //   - Path A: Same-day metadata updates (isWalletOwner ONLY; scores/streaks frozen)
-      //   - Path B: Deterministic new-day UTC check-in (any authenticated cross-device session;
-      //             exact server-verified streak/level/points math; displayName frozen if non-owner)
+      //   - Path A: Same-day metadata updates (isWalletOwner ONLY; scores/streaks/tz frozen)
+      //   - Path B: Deterministic new-day local check-in (any authenticated cross-device session;
+      //             24h anti-spoof TZ lock; exact server-verified streak/level/points math;
+      //             displayName frozen if non-owner)
       allow update: if isAuthenticated() &&
                        isValidWalletProfileUpdate(request.resource.data, resource.data, walletAddress);
 

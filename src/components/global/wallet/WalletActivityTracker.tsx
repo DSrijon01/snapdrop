@@ -9,7 +9,7 @@ import {
 } from "@/lib/wallet/phantomDeeplink";
 import {
   detectWalletPlatform,
-  getUtcDateKey,
+  getUserLocalDateKey,
   isValidSolanaAddress,
   syncWalletProfileOnLogin,
 } from "@/lib/streak/streakDb";
@@ -28,6 +28,7 @@ import {
 import { useLanguage } from "@/context/LanguageContext";
 
 const INACTIVITY_CHECK_INTERVAL_MS = 30_000;
+const SYNC_ERROR_BACKOFF_MS = 30_000;
 let bootExpiryToastShown = false;
 
 function AnimatedYellowClockIcon() {
@@ -116,15 +117,18 @@ function showSessionTimeoutToast(message: string) {
  *    left open overnight disconnect cleanly instead of staying logged in indefinitely.
  * 2. Registers/updates active daily check-ins in Firestore `/wallet_profiles` ONLY when
  *    the user is genuinely active and visible (never from sleeping/background tabs).
- * 3. Free-Tier safe: short-circuits locally after 1 confirmed sync per UTC day (0 extra reads/writes).
+ * 3. Free-Tier safe: short-circuits locally after 1 confirmed sync per local day (0 extra reads/writes).
  */
 export function WalletActivityTracker() {
   const { publicKey, connected, wallet, disconnect, select } = useWallet();
   const { t } = useLanguage();
   const [mobileWalletAddress, setMobileWalletAddress] = useState<string | null>(null);
-  const [activeUtcDay, setActiveUtcDay] = useState<string>(() => getUtcDateKey());
+  const [activeLocalDay, setActiveLocalDay] = useState<string>(() => getUserLocalDateKey());
+  const [syncRetryTick, setSyncRetryTick] = useState<number>(0);
   const wasConnectedRef = useRef(false);
   const isExpiringRef = useRef(false);
+  const syncedWalletDayRef = useRef<string | null>(null);
+  const lastErrorRetryAtRef = useRef<number>(0);
 
   // Sync mobile deeplink session state
   useEffect(() => {
@@ -199,18 +203,21 @@ export function WalletActivityTracker() {
     [disconnect, select, t]
   );
 
-  // Track connection transitions: stamp fresh activity on login, clear on manual disconnect
+  // Track connection transitions: always stamp fresh activity & refresh local day on login
+  // (even if visibilityState is still settling from a wallet extension popup or mobile deeplink)
   useEffect(() => {
     if (typeof window === "undefined") return;
 
     if (isSessionConnected && !wasConnectedRef.current) {
       wasConnectedRef.current = true;
       clearSessionExpiredNotice();
-      if (document.visibilityState === "visible") {
-        recordUserActivity(true);
-      }
+      recordUserActivity(true);
+      const currentLocal = getUserLocalDateKey();
+      setActiveLocalDay((prev) => (prev !== currentLocal ? currentLocal : prev));
     } else if (!isSessionConnected && wasConnectedRef.current) {
       wasConnectedRef.current = false;
+      syncedWalletDayRef.current = null;
+      lastErrorRetryAtRef.current = 0;
       clearUserActivityTimestamp();
     }
   }, [isSessionConnected]);
@@ -227,21 +234,31 @@ export function WalletActivityTracker() {
       return false;
     };
 
+    const maybeRolloverOrRetrySync = () => {
+      const currentLocal = getUserLocalDateKey();
+      setActiveLocalDay((prev) => (prev !== currentLocal ? currentLocal : prev));
+      if (
+        isValidSolanaAddress(activeAddress) &&
+        syncedWalletDayRef.current !== `${activeAddress}_${currentLocal}` &&
+        Date.now() - lastErrorRetryAtRef.current >= SYNC_ERROR_BACKOFF_MS
+      ) {
+        setSyncRetryTick((tick) => tick + 1);
+      }
+    };
+
     const handleUserInteraction = () => {
       // Check expiry BEFORE recording new activity so waking a sleeping tab expires cleanly
       if (checkTimeout()) return;
       if (document.visibilityState === "visible") {
         recordUserActivity(false);
-        const currentUtc = getUtcDateKey();
-        setActiveUtcDay((prev) => (prev !== currentUtc ? currentUtc : prev));
+        maybeRolloverOrRetrySync();
       }
     };
 
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === "visible") {
         if (checkTimeout()) return;
-        const currentUtc = getUtcDateKey();
-        setActiveUtcDay((prev) => (prev !== currentUtc ? currentUtc : prev));
+        maybeRolloverOrRetrySync();
       }
     };
 
@@ -277,13 +294,16 @@ export function WalletActivityTracker() {
       document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
       window.removeEventListener("storage", handleStorageChange);
     };
-  }, [isSessionConnected, isDemo, expireActiveSession]);
+  }, [isSessionConnected, isDemo, activeAddress, expireActiveSession]);
 
   // Trigger Firestore daily check-in sync ONLY when user is actively present (not idle/hidden)
   useEffect(() => {
     if (!isSessionConnected || isDemo) return;
     if (!isValidSolanaAddress(activeAddress)) return;
     if (!isUserActivelyPresent()) return;
+
+    const targetKey = `${activeAddress}_${activeLocalDay}`;
+    if (syncedWalletDayRef.current === targetKey) return;
 
     let cancelled = false;
     let cooldownTimer: ReturnType<typeof setTimeout> | null = null;
@@ -297,13 +317,23 @@ export function WalletActivityTracker() {
       })
         .then((res) => {
           if (cancelled) return;
-          if (res.action === "created" || res.action === "updated") {
-            broadcastStreakUpdate(activeAddress);
+          if (res.syncedToFirestore) {
+            syncedWalletDayRef.current = targetKey;
+            lastErrorRetryAtRef.current = 0;
+            if (res.action === "created" || res.action === "updated") {
+              broadcastStreakUpdate(activeAddress);
+            }
           } else if (res.action === "cooldown" && res.retryAfterMs) {
             cooldownTimer = setTimeout(runSync, res.retryAfterMs + 1000);
+          } else {
+            lastErrorRetryAtRef.current = Date.now();
           }
         })
-        .catch(() => {});
+        .catch(() => {
+          if (!cancelled) {
+            lastErrorRetryAtRef.current = Date.now();
+          }
+        });
     };
 
     runSync();
@@ -312,7 +342,7 @@ export function WalletActivityTracker() {
       cancelled = true;
       if (cooldownTimer) clearTimeout(cooldownTimer);
     };
-  }, [activeAddress, isSessionConnected, adapterName, isDemo, activeUtcDay]);
+  }, [activeAddress, isSessionConnected, adapterName, isDemo, activeLocalDay, syncRetryTick]);
 
   return null;
 }

@@ -5,8 +5,10 @@ import { Connection, PublicKey, Transaction, TransactionInstruction } from "@sol
 import { MEMO_PROGRAM_ID } from "@/lib/subscriptions/onChainSubscriptions";
 import {
   diffUtcDateKeys,
+  getDateKeyForOffset,
   getLocalCachedProfile,
-  getUtcDateKey,
+  getLocalTzOffsetMinutes,
+  getUserLocalDateKey,
   isValidSolanaAddress,
   syncWalletProfileOnLogin,
 } from "./streakDb";
@@ -162,7 +164,7 @@ export function getLevelForStreak(streak: number): StreakLevelInfo {
 }
 
 export function getLocalDateKey(date: Date = new Date()): string {
-  return getUtcDateKey(date);
+  return getUserLocalDateKey(date);
 }
 
 export function diffCalendarDays(fromKey: string, toKey: string): number {
@@ -173,6 +175,7 @@ export type LevelEvent = "up" | "down" | "none";
 export type HabitStatus = "checked_in_today" | "at_risk" | "new_user";
 
 const SESSION_GAP_MS = 30 * 60 * 1000; // Count a new intraday session after 30m gap (local only, 0 DB writes)
+const SYNC_ERROR_BACKOFF_MS = 30 * 1000; // Minimum 30s backoff before retrying a failed Firestore sync
 
 interface StoredStreak {
   streak: number;
@@ -251,10 +254,11 @@ export function useDailyStreak(
   chainOptions?: OnChainStreakOptions
 ): DailyStreakState {
   const storageKey = `streetsync_daily_streak_${walletAddress || "guest"}`;
-  const [todayKey, setTodayKey] = useState<string>(() => getUtcDateKey());
+  const [todayKey, setTodayKey] = useState<string>(() => getUserLocalDateKey());
   const [syncAttemptTick, setSyncAttemptTick] = useState<number>(0);
   const chainCheckedRef = useRef<string | null>(null);
   const dbCheckedRef = useRef<string | null>(null);
+  const lastErrorRetryAtRef = useRef<number>(0);
 
   const [state, setState] = useState<StoredStreak>({
     streak: 1,
@@ -276,19 +280,27 @@ export function useDailyStreak(
   const [isSyncingOnChain, setIsSyncingOnChain] = useState(false);
   const [dbSynced, setDbSynced] = useState(false);
 
-  // Detect UTC day rollover ONLY when the user is actively present (visible + non-expired).
+  // Refresh local day key whenever a wallet connects or switches (handles tabs left on timeout screen overnight)
+  useEffect(() => {
+    if (!walletAddress) return;
+    const currentLocal = getUserLocalDateKey();
+    setTodayKey((prev) => (prev !== currentLocal ? currentLocal : prev));
+  }, [walletAddress]);
+
+  // Detect local-midnight day rollover ONLY when the user is actively present (visible + non-expired).
   // Deliberately avoids background setInterval polling so idle tabs left open overnight
-  // never fire ghost midnight check-ins at 00:00 UTC.
+  // never fire ghost midnight check-ins.
   useEffect(() => {
     if (typeof window === "undefined") return;
 
     const checkActiveDayAndRetry = () => {
       if (!isUserActivelyPresent()) return;
-      const currentUtc = getUtcDateKey();
-      setTodayKey((prev) => (prev !== currentUtc ? currentUtc : prev));
+      const currentLocal = getUserLocalDateKey();
+      setTodayKey((prev) => (prev !== currentLocal ? currentLocal : prev));
       if (
         isValidSolanaAddress(walletAddress) &&
-        dbCheckedRef.current !== `${walletAddress}_${currentUtc}`
+        dbCheckedRef.current !== `${walletAddress}_${currentLocal}` &&
+        Date.now() - lastErrorRetryAtRef.current >= SYNC_ERROR_BACKOFF_MS
       ) {
         setSyncAttemptTick((t) => t + 1);
       }
@@ -327,7 +339,7 @@ export function useDailyStreak(
     [storageKey, walletAddress]
   );
 
-  // 1. Instant local daily check-in & habit signal tracking (UTC date, 0 DB writes on repeat visits)
+  // 1. Instant local daily check-in & habit signal tracking (user local timezone, 0 DB writes on repeat visits)
   useEffect(() => {
     if (typeof window === "undefined") return;
     const today = todayKey;
@@ -338,8 +350,14 @@ export function useDailyStreak(
       const cachedProfile = walletAddress ? getLocalCachedProfile(walletAddress) : null;
 
       if (!raw) {
+        const cachedToday = cachedProfile
+          ? getDateKeyForOffset(
+              new Date(now),
+              cachedProfile.tzOffsetMinutes ?? getLocalTzOffsetMinutes(new Date(now))
+            )
+          : today;
         const cachedGap = cachedProfile
-          ? diffUtcDateKeys(cachedProfile.lastLoginDate, today)
+          ? diffUtcDateKeys(cachedProfile.lastLoginDate, cachedToday)
           : 0;
         const resolvedInitStreak =
           !cachedProfile || cachedGap > 1
@@ -491,7 +509,7 @@ export function useDailyStreak(
     return () => window.removeEventListener(STREAK_SYNC_EVENT, handleExternalSync);
   }, [storageKey, walletAddress]);
 
-  // 2. Free-Tier-safe Firestore `/wallet_profiles/{walletAddress}` sync (max 1 read + 1 write per UTC day)
+  // 2. Free-Tier-safe Firestore `/wallet_profiles/{walletAddress}` sync (max 1 read + 1 write per local day)
   // Requires active user presence (visible tab + non-expired session) and retries cleanly
   // if a previous attempt hit the 15-minute write cooldown or a transient network error.
   useEffect(() => {
@@ -513,8 +531,9 @@ export function useDailyStreak(
         if (cancelled) return;
         if (res.syncedToFirestore) {
           setDbSynced(true);
+          lastErrorRetryAtRef.current = 0;
         } else {
-          // Allow clean retry once cooldown elapses or user re-focuses tab
+          // Allow clean retry once cooldown or backoff elapses
           dbCheckedRef.current = null;
           if (res.action === "cooldown" && res.retryAfterMs) {
             cooldownTimer = setTimeout(() => {
@@ -522,6 +541,8 @@ export function useDailyStreak(
                 setSyncAttemptTick((t) => t + 1);
               }
             }, res.retryAfterMs + 1000);
+          } else {
+            lastErrorRetryAtRef.current = Date.now();
           }
         }
 
@@ -529,18 +550,58 @@ export function useDailyStreak(
         if (!remote) return;
 
         setState((prev) => {
-          const remoteGap = diffUtcDateKeys(remote.lastLoginDate, todayKey);
-          // Enforce strict daily login rule:
-          // if the user missed > 1 UTC day, they strictly reset back to Day 1 / Level 1.
+          const prevLevel = getLevelForStreak(prev.streak).level;
+
+          // Authoritative confirmed Firestore state (created / updated / cached for today)
+          if (res.syncedToFirestore) {
+            const nextLevel = getLevelForStreak(remote.streak).level;
+            const baselineLevel =
+              typeof res.previousStreak === "number"
+                ? getLevelForStreak(res.previousStreak).level
+                : prevLevel;
+            const computedEvent: LevelEvent =
+              nextLevel > baselineLevel
+                ? "up"
+                : nextLevel < baselineLevel
+                ? "down"
+                : nextLevel > prevLevel
+                ? "up"
+                : nextLevel < prevLevel
+                ? "down"
+                : prev.levelEvent;
+
+            const updated: StoredStreak = {
+              ...prev,
+              streak: remote.streak,
+              bestStreak: Math.max(prev.bestStreak, remote.bestStreak, remote.streak),
+              totalActiveDays: Math.max(prev.totalActiveDays, remote.totalActiveDays),
+              loginPoints: Math.max(prev.loginPoints, remote.loginPoints),
+              spendingPoints: remote.spendingPoints,
+              bonusPoints: remote.bonusPoints,
+              lastLoginDate: remote.lastLoginDate || todayKey,
+              lastLevel: nextLevel,
+              levelEvent: computedEvent,
+              firstSeenAt: Math.min(prev.firstSeenAt || Date.now(), remote.firstSeenAt),
+            };
+            saveLocalState(updated, true);
+            return updated;
+          }
+
+          // Unsynced fallback (15m cooldown waiting across midnight or transient network error):
+          // Evaluate liveness in the profile's own timezone without overwriting an active local day
+          // with a stale failed-write downgrade.
+          const remoteTz = remote.tzOffsetMinutes ?? getLocalTzOffsetMinutes();
+          const remoteToday = getDateKeyForOffset(new Date(), remoteTz);
+          const remoteGap = diffUtcDateKeys(remote.lastLoginDate, remoteToday);
           const effectiveRemoteStreak =
             remoteGap > 1
               ? 1
               : remoteGap === 1
               ? remote.streak + 1
               : remote.streak;
-          const prevLevel = getLevelForStreak(prev.streak).level;
           const nextLevel = getLevelForStreak(effectiveRemoteStreak).level;
           const hadHigherBeforeReset = remoteGap > 1 && remote.level > 1;
+
           const updated: StoredStreak = {
             ...prev,
             streak: effectiveRemoteStreak,
@@ -549,7 +610,7 @@ export function useDailyStreak(
             loginPoints: Math.max(prev.loginPoints, remote.loginPoints),
             spendingPoints: remote.spendingPoints,
             bonusPoints: remote.bonusPoints,
-            lastLoginDate: todayKey,
+            lastLoginDate: remoteToday,
             lastLevel: nextLevel,
             levelEvent:
               hadHigherBeforeReset || nextLevel < prevLevel
@@ -566,6 +627,7 @@ export function useDailyStreak(
       .catch(() => {
         if (!cancelled) {
           dbCheckedRef.current = null;
+          lastErrorRetryAtRef.current = Date.now();
         }
       });
 
@@ -716,7 +778,7 @@ export function useDailyStreak(
         bestStreak: Math.max(prev.bestStreak, nextStreak),
         totalActiveDays: prev.totalActiveDays + 1,
         loginPoints: prev.loginPoints + Math.min(2500, 100 + nextStreak * 10),
-        lastLoginDate: getUtcDateKey(),
+        lastLoginDate: getUserLocalDateKey(),
         lastLevel: nextLevel,
         levelEvent: nextLevel > prevLevel ? "up" : "none",
       };
@@ -733,7 +795,7 @@ export function useDailyStreak(
       const updated: StoredStreak = {
         ...prev,
         streak: nextStreak,
-        lastLoginDate: getUtcDateKey(),
+        lastLoginDate: getUserLocalDateKey(),
         lastLevel: nextLevel,
         levelEvent: nextLevel < prevLevel ? "down" : "none",
       };
