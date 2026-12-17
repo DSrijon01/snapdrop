@@ -588,10 +588,11 @@ export const MarketDetails = ({
 
     // Format compact currency
     const formatCompact = useCallback((val: number, cur: string) => {
-        const rate = rates[cur] || 1;
+        const upperCur = cur.toUpperCase();
+        const rate = rates[upperCur] || 1;
         const converted = val * rate;
         const symbol =
-            SUPPORTED_LANGUAGES.find((l) => l.currency === cur)?.currencySymbol || '$';
+            SUPPORTED_LANGUAGES.find((l) => l.currency === upperCur)?.currencySymbol || '$';
         const formatted = new Intl.NumberFormat('en-US', {
             notation: "compact",
             compactDisplay: "short",

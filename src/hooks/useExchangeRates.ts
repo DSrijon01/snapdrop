@@ -18,5 +18,7 @@ export const useExchangeRates = () => {
     [rates, currency]
   );
 
-  return { rates, formatPrice, loading: false };
+  const ratesRecord: Record<string, number> = rates;
+
+  return { rates: ratesRecord, formatPrice, loading: false };
 };
