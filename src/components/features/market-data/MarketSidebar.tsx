@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Search, ChevronDown, Plus, X, Coins, Building2, Sparkles, Layers } from 'lucide-react';
 import { useExchangeRates } from '../../../hooks/useExchangeRates';
+import { useLanguage } from '@/context/LanguageContext';
 import { 
     SecurityAsset, 
     fetchCuratedSecurities, 
@@ -45,6 +46,7 @@ export const MarketSidebar = ({
     const [isSearching, setIsSearching] = useState(false);
     const [remoteSecurityResult, setRemoteSecurityResult] = useState<SecurityAsset | null>(null);
     const { formatPrice } = useExchangeRates();
+    const { t, languages } = useLanguage();
 
     // 1. Fetch Curated Securities from Tokens.xyz / static cache on mount
     useEffect(() => {
@@ -286,10 +288,13 @@ export const MarketSidebar = ({
                             className="appearance-none bg-muted hover:bg-muted/80 transition-colors border border-border/50 text-foreground text-xs font-bold py-1.5 pl-2.5 pr-7 rounded-lg outline-none cursor-pointer"
                             value={fiat}
                             onChange={(e) => setFiat(e.target.value)}
+                            aria-label={t("market.currencyLabel")}
                         >
-                            <option value="USD">USD ($)</option>
-                            <option value="THB">THB (฿)</option>
-                            <option value="BDT">BDT (৳)</option>
+                            {languages.map((lang) => (
+                                <option key={lang.currency} value={lang.currency}>
+                                    {lang.currency} ({lang.currencySymbol})
+                                </option>
+                            ))}
                         </select>
                         <ChevronDown className="absolute right-2 top-2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
                     </div>
@@ -306,7 +311,7 @@ export const MarketSidebar = ({
                         }`}
                     >
                         <Layers className="w-3.5 h-3.5 text-primary shrink-0" />
-                        <span>All</span>
+                        <span>{t("market.allAssets")}</span>
                     </button>
                     <button
                         onClick={() => setActiveCategory('crypto')}
@@ -317,7 +322,7 @@ export const MarketSidebar = ({
                         }`}
                     >
                         <Coins className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                        <span>Crypto</span>
+                        <span>{t("market.crypto")}</span>
                     </button>
                     <button
                         onClick={() => setActiveCategory('securities')}
@@ -328,7 +333,7 @@ export const MarketSidebar = ({
                         }`}
                     >
                         <Building2 className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                        <span>Securities</span>
+                        <span>{t("market.securities")}</span>
                     </button>
                 </div>
 
@@ -337,7 +342,7 @@ export const MarketSidebar = ({
                     <Search className="absolute left-3 top-2.5 w-4 h-4 text-muted-foreground" />
                     <input 
                         type="text"
-                        placeholder="Search coins or stocks (e.g. TSLA, BTC)"
+                        placeholder={t("market.searchPlaceholder")}
                         className="w-full bg-muted border border-border/60 rounded-xl py-2 pl-9 pr-8 text-xs sm:text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50 placeholder:text-muted-foreground font-medium"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}

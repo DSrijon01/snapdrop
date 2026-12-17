@@ -10,6 +10,7 @@ import {
 } from "@/lib/wallet/phantomDeeplink";
 import { PhantomMobileWalletAdapter } from "@/lib/wallet/PhantomMobileWalletAdapter";
 import { isStandaloneApp } from "@/utils/isStandaloneApp";
+import { useLanguage } from "@/context/LanguageContext";
 import toast from "react-hot-toast";
 
 interface InstallWalletModalProps {
@@ -24,6 +25,7 @@ export const InstallWalletModal: FC<InstallWalletModalProps> = ({
   onOpenStandardModal,
 }) => {
   const { wallets, wallet, select, connect } = useWallet();
+  const { t } = useLanguage();
   const [installStarted, setInstallStarted] = useState(false);
   const [isReloading, setIsReloading] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
@@ -183,10 +185,10 @@ export const InstallWalletModal: FC<InstallWalletModalProps> = ({
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-lg sm:text-xl font-black font-display tracking-tight text-foreground uppercase truncate">
-                    Connect Solana Wallet
+                    {t("walletModal.title")}
                   </h3>
                   <p className="text-xs text-muted-foreground truncate">
-                    Required to buy, sell, and trade on Street Sync
+                    {t("walletModal.subtitle")}
                   </p>
                 </div>
               </div>
@@ -197,9 +199,9 @@ export const InstallWalletModal: FC<InstallWalletModalProps> = ({
                   <div className="flex items-start gap-2.5">
                     <Smartphone className="w-4 h-4 text-primary shrink-0 mt-0.5" />
                     <div className="text-xs">
-                      <p className="font-bold text-foreground">Solana Mobile Wallet (Android)</p>
+                      <p className="font-bold text-foreground">{t("walletModal.androidTitle")}</p>
                       <p className="text-muted-foreground leading-relaxed mt-0.5">
-                        Connect with Phantom, Solflare, or Seed Vault natively on Android via Solana Mobile Wallet Adapter. Instant, secure, and no redirect bounce loops.
+                        {t("walletModal.androidDesc")}
                       </p>
                     </div>
                   </div>
@@ -209,9 +211,9 @@ export const InstallWalletModal: FC<InstallWalletModalProps> = ({
                   <div className="flex items-start gap-2.5">
                     <Smartphone className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
                     <div className="text-xs">
-                      <p className="font-bold text-amber-600 dark:text-amber-400">Social Browser Detected (X / Meta)</p>
+                      <p className="font-bold text-amber-600 dark:text-amber-400">{t("walletModal.socialTitle")}</p>
                       <p className="text-muted-foreground leading-relaxed mt-0.5">
-                        In-app browsers restrict wallet connections. Open directly in Phantom App for a native 1-tap connection, or connect via deep link.
+                        {t("walletModal.socialDesc")}
                       </p>
                     </div>
                   </div>
@@ -221,9 +223,9 @@ export const InstallWalletModal: FC<InstallWalletModalProps> = ({
                   <div className="flex items-start gap-2.5">
                     <Smartphone className="w-4 h-4 text-primary shrink-0 mt-0.5" />
                     <div className="text-xs">
-                      <p className="font-bold text-foreground">Connect Phantom Wallet</p>
+                      <p className="font-bold text-foreground">{t("walletModal.mobileTitle")}</p>
                       <p className="text-muted-foreground leading-relaxed mt-0.5">
-                        Connect your Phantom mobile wallet to trade, buy NFTs, and sync your portfolio on Street Sync.
+                        {t("walletModal.mobileDesc")}
                       </p>
                     </div>
                   </div>
@@ -233,9 +235,9 @@ export const InstallWalletModal: FC<InstallWalletModalProps> = ({
                   <div className="flex items-start gap-2.5">
                     <ShieldCheck className="w-4 h-4 text-primary shrink-0 mt-0.5" />
                     <div className="text-xs">
-                      <p className="font-bold text-foreground">Phantom Wallet (Recommended)</p>
+                      <p className="font-bold text-foreground">{t("walletModal.desktopTitle")}</p>
                       <p className="text-muted-foreground leading-relaxed mt-0.5">
-                        The most popular and secure self-custodial wallet on Solana. Free extension for Chrome, Brave, and Edge.
+                        {t("walletModal.desktopDesc")}
                       </p>
                     </div>
                   </div>
@@ -304,7 +306,7 @@ export const InstallWalletModal: FC<InstallWalletModalProps> = ({
                       }
                     >
                       <Zap className={isApp ? "w-4 h-4 text-primary fill-primary" : "w-4 h-4 fill-primary-foreground"} />
-                      <span>Connect Phantom</span>
+                      <span>{t("walletModal.connectPhantom")}</span>
                     </button>
 
                     {/* Solana Mobile Wallet Adapter (Android Browser) */}
@@ -314,7 +316,7 @@ export const InstallWalletModal: FC<InstallWalletModalProps> = ({
                         className="w-full py-3 px-4 bg-secondary text-secondary-foreground font-display uppercase tracking-wider font-bold text-xs rounded-xl hover:bg-secondary/80 active:scale-[0.98] transition-all flex items-center justify-center gap-2 border border-border shadow-sm cursor-pointer"
                       >
                         <Smartphone className="w-4 h-4 text-primary" />
-                        <span>Solana Mobile (MWA / Seed Vault)</span>
+                        <span>{t("walletModal.connectMwa")}</span>
                       </button>
                     )}
 
@@ -324,7 +326,7 @@ export const InstallWalletModal: FC<InstallWalletModalProps> = ({
                       className="w-full py-2.5 px-4 bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground font-display uppercase tracking-wider font-bold text-xs rounded-xl active:scale-[0.98] transition-all flex items-center justify-center gap-2 border border-border/50 cursor-pointer"
                     >
                       <Zap className="w-3.5 h-3.5 text-orange-500 fill-orange-500" />
-                      <span>Connect Solflare</span>
+                      <span>{t("walletModal.connectSolflare")}</span>
                     </button>
 
                     {/* Download Phantom if not installed */}
@@ -335,14 +337,14 @@ export const InstallWalletModal: FC<InstallWalletModalProps> = ({
                       className="w-full py-2.5 px-4 bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground font-display uppercase tracking-wider font-bold text-xs rounded-xl active:scale-[0.98] transition-all flex items-center justify-center gap-2 border border-border/50 cursor-pointer"
                     >
                       <ExternalLink className="w-3.5 h-3.5 text-muted-foreground" />
-                      <span>Download Phantom ({isIOS ? "App Store" : "Google Play"})</span>
+                      <span>{t("walletModal.downloadPhantom")} ({isIOS ? "App Store" : "Google Play"})</span>
                     </a>
 
                     <button
                       onClick={onOpenStandardModal}
                       className="w-full py-2 px-4 text-muted-foreground hover:text-foreground font-display uppercase tracking-wider font-bold text-[11px] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <span>Choose Other Wallet</span>
+                      <span>{t("walletModal.chooseOther")}</span>
                     </button>
                   </>
                 ) : (
@@ -351,18 +353,18 @@ export const InstallWalletModal: FC<InstallWalletModalProps> = ({
                       onClick={handleInstallClick}
                       className="w-full py-3.5 px-4 bg-primary text-primary-foreground font-display uppercase tracking-wider font-black text-sm rounded-xl hover:bg-primary/90 transition-all flex items-center justify-center gap-2 shadow-lg hover:shadow-primary/25"
                     >
-                      <span>Download Phantom</span>
+                      <span>{t("walletModal.downloadPhantom")}</span>
                       <ExternalLink className="w-4 h-4" />
                     </button>
 
                     <div className="pt-2 border-t border-border flex items-center justify-between text-xs">
-                      <span className="text-muted-foreground">Already have a wallet?</span>
+                      <span className="text-muted-foreground">{t("walletModal.alreadyHave")}</span>
                       <button
                         onClick={handleReloadAndConnect}
                         className="font-bold text-primary hover:underline flex items-center gap-1"
                       >
                         <RefreshCw className="w-3 h-3" />
-                        <span>Reload to Detect</span>
+                        <span>{t("walletModal.reloadDetect")}</span>
                       </button>
                     </div>
                   </>
@@ -378,7 +380,7 @@ export const InstallWalletModal: FC<InstallWalletModalProps> = ({
                   }}
                   className="text-xs text-muted-foreground hover:text-foreground transition-colors font-mono"
                 >
-                  View all supported wallets & options ➔
+                  {t("walletModal.viewAll")}
                 </button>
 
                 {isMobile && (

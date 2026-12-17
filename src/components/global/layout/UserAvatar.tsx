@@ -10,11 +10,13 @@ import {
   LEADERBOARD_UNLOCK_LEVEL,
   useDailyStreak,
 } from "@/lib/streak/useDailyStreak";
+import { useLanguage } from "@/context/LanguageContext";
 
 export function UserAvatar() {
   const router = useRouter();
   const { publicKey, wallet } = useWallet();
   const { connection } = useConnection();
+  const { formatSolFiat, t } = useLanguage();
   const [balance, setBalance] = useState<number | null>(null);
 
   const walletAddress = publicKey ? publicKey.toBase58() : null;
@@ -77,8 +79,8 @@ export function UserAvatar() {
       }
       title={
         leaderboardUnlocked
-          ? "Open Leaderboard"
-          : `Reach Level ${LEADERBOARD_UNLOCK_LEVEL} to unlock Leaderboard`
+          ? t("streak.openLeaderboard")
+          : t("streak.unlockHint", { level: LEADERBOARD_UNLOCK_LEVEL })
       }
       className={`flex items-center justify-center md:group-hover:justify-between gap-2.5 w-full min-w-0 group/avatar rounded-2xl transition-all duration-200 md:group-hover:px-2.5 md:group-hover:py-2 md:group-hover:border md:group-hover:border-border/80 md:group-hover:bg-background/60 ${
         leaderboardUnlocked
@@ -112,16 +114,25 @@ export function UserAvatar() {
             className={`inline-flex items-center justify-center px-2 py-0.5 rounded-sm text-[9px] font-mono font-black uppercase tracking-wider shrink-0 ${levelInfo.solidBadgeClass}`}
             title={levelInfo.title}
           >
-            Level {levelInfo.level}
+            {t("streak.level")} {levelInfo.level}
           </span>
         </div>
 
         <div className="flex items-center justify-between gap-1.5 mt-0.5">
           <span className="text-[10px] text-muted-foreground uppercase tracking-wider font-mono truncate">
-            {balance !== null ? `${balance.toFixed(4)} SOL` : "Loading..."}
+            {balance !== null ? (
+              <>
+                {balance.toFixed(2)} SOL
+                {formatSolFiat(balance, { compact: true }) ? (
+                  <span className="text-foreground/70"> · {formatSolFiat(balance, { compact: true })}</span>
+                ) : null}
+              </>
+            ) : (
+              t("streak.loading")
+            )}
           </span>
           <span className="text-[9px] font-mono font-bold text-foreground/80 uppercase shrink-0">
-            Day {streak}
+            {t("streak.day")} {streak}
           </span>
         </div>
 
@@ -152,8 +163,8 @@ export function UserAvatar() {
             </span>
             <span className="shrink-0 font-bold">
               {levelInfo.nextLevelDays
-                ? `${daysToNextLevel}d to L${levelInfo.level + 1}`
-                : "MAX"}
+                ? t("streak.toLevel", { days: daysToNextLevel, level: levelInfo.level + 1 })
+                : t("streak.max")}
             </span>
           </div>
         </div>

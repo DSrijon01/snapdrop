@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { Download, Monitor, X, ShieldCheck } from "lucide-react";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useFirebaseAuth } from "@/lib/l2database/auth";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -15,6 +16,7 @@ const SESSION_DISMISSED_KEY = "streetsync_pwa_dismissed_session";
 export function InstallPromptModal() {
   const { connected, publicKey } = useWallet();
   const { isAuthenticated, user } = useFirebaseAuth();
+  const { t } = useLanguage();
 
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isMobile, setIsMobile] = useState(false);
@@ -112,8 +114,8 @@ export function InstallPromptModal() {
             <Monitor className="w-4 h-4" />
           </div>
           <div className="text-left text-xs pr-1">
-            <p className="font-bold tracking-tight">Street Sync Desktop</p>
-            <p className="text-[10px] text-zinc-400">Install for full-screen app</p>
+            <p className="font-bold tracking-tight">{t("installPrompt.title")}</p>
+            <p className="text-[10px] text-zinc-400">{t("installPrompt.subtitle")}</p>
           </div>
           <button
             type="button"
@@ -121,7 +123,7 @@ export function InstallPromptModal() {
             className="px-3 py-1 bg-primary hover:bg-primary-hover text-white text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 shadow-sm active:scale-95"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Install</span>
+            <span>{t("installPrompt.install")}</span>
           </button>
           <button
             type="button"

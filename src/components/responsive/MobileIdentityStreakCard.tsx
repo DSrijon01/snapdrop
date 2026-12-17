@@ -9,6 +9,7 @@ import {
   LEADERBOARD_UNLOCK_LEVEL,
   useDailyStreak,
 } from "@/lib/streak/useDailyStreak";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface MobileIdentityStreakCardProps {
   walletAddress: string;
@@ -36,6 +37,7 @@ export function MobileIdentityStreakCard({
   const router = useRouter();
   const { connection } = useConnection();
   const { publicKey, sendTransaction, wallet } = useWallet();
+  const { formatSolFiat, t } = useLanguage();
   const {
     streak,
     levelInfo,
@@ -76,8 +78,8 @@ export function MobileIdentityStreakCard({
       }
       title={
         leaderboardUnlocked
-          ? "Tap to open Leaderboard"
-          : `Reach Level ${LEADERBOARD_UNLOCK_LEVEL} to unlock Leaderboard`
+          ? t("streak.openLeaderboard")
+          : t("streak.unlockHint", { level: LEADERBOARD_UNLOCK_LEVEL })
       }
       style={{
         boxShadow: `0 0 16px ${levelInfo.glowColor}1F`,
@@ -120,8 +122,17 @@ export function MobileIdentityStreakCard({
                 </span>
                 <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
               </div>
-              <p className="text-[11px] font-mono text-muted-foreground">
-                {balance !== null ? `${balance.toFixed(4)} SOL` : "Loading..."}
+              <p className="text-[11px] font-mono text-muted-foreground truncate">
+                {balance !== null ? (
+                  <>
+                    {balance.toFixed(2)} SOL
+                    {formatSolFiat(balance, { compact: true }) ? (
+                      <span className="text-foreground/75"> · {formatSolFiat(balance, { compact: true })}</span>
+                    ) : null}
+                  </>
+                ) : (
+                  t("streak.loading")
+                )}
               </p>
             </div>
           </div>
@@ -132,7 +143,7 @@ export function MobileIdentityStreakCard({
               className={`inline-flex items-center justify-center px-2 py-1 rounded-sm text-[10px] font-mono font-black uppercase tracking-wider ${levelInfo.solidBadgeClass}`}
               title={levelInfo.title}
             >
-              Level {levelInfo.level}
+              {t("streak.level")} {levelInfo.level}
             </span>
 
             <button
@@ -155,24 +166,24 @@ export function MobileIdentityStreakCard({
           <div className="flex items-center justify-between text-[10px] font-mono gap-1">
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="font-bold text-foreground uppercase tracking-wide truncate">
-                {levelInfo.title} • Day {streak}
+                {levelInfo.title} • {t("streak.day")} {streak}
               </span>
               {levelEvent === "up" && (
                 <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-400/50 text-[8px] font-black uppercase shrink-0">
-                  <TrendingUp size={9} /> Level Up
+                  <TrendingUp size={9} /> {t("streak.levelUp")}
                 </span>
               )}
               {levelEvent === "down" && (
                 <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-red-500/20 text-red-400 border border-red-400/50 text-[8px] font-black uppercase shrink-0">
-                  <TrendingDown size={9} /> Level Down
+                  <TrendingDown size={9} /> {t("streak.levelDown")}
                 </span>
               )}
             </div>
 
             <span className="text-muted-foreground shrink-0">
               {levelInfo.nextLevelDays
-                ? `${daysToNextLevel}d to LVL ${levelInfo.level + 1}`
-                : "Max Level"}
+                ? t("streak.toLevelFull", { days: daysToNextLevel, level: levelInfo.level + 1 })
+                : t("streak.maxLevel")}
             </span>
           </div>
 

@@ -5,14 +5,28 @@ import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { MarketSidebar } from '@/components/features/market-data/MarketSidebar';
 import { MarketDetails } from '@/components/features/market-data/MarketDetails';
 import { ModuleSubscriptionWidget } from '@/components/global/subscription/ModuleSubscriptionWidget';
+import { useLanguage, LANGUAGE_CHANGED_EVENT } from '@/context/LanguageContext';
 import { LineChart as ChartIcon, ListFilter, Activity } from 'lucide-react';
 
 const DEFAULT_FAVORITES = ['BTC', 'SOL', 'ETH', 'TSLA', 'NVDA'];
 
 export default function MarketDataPage() {
+    const { t, currency } = useLanguage();
     // Persistent user preferences
     const [favorites, setFavorites] = useLocalStorage<string[]>('market_favorites', DEFAULT_FAVORITES);
-    const [fiat, setFiat] = useLocalStorage<string>('market_fiat', 'USD');
+    const [fiat, setFiat] = useLocalStorage<string>('market_fiat', currency || 'USD');
+
+    // Automatically sync Market Data currency whenever user switches language in the header
+    useEffect(() => {
+        const handleLanguageChanged = (e: Event) => {
+            const detail = (e as CustomEvent<{ currency?: string }>).detail;
+            if (detail?.currency) {
+                setFiat(detail.currency);
+            }
+        };
+        window.addEventListener(LANGUAGE_CHANGED_EVENT, handleLanguageChanged);
+        return () => window.removeEventListener(LANGUAGE_CHANGED_EVENT, handleLanguageChanged);
+    }, [setFiat]);
     
     // Session state
     const [selectedCoin, setSelectedCoin] = useState<string>('TSLA');
@@ -29,7 +43,7 @@ export default function MarketDataPage() {
             <div className="flex items-center justify-between px-3 sm:px-6 py-2 sm:py-3.5 border-b border-border/40 shrink-0 gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                     <h2 className="text-base sm:text-2xl font-black font-display uppercase tracking-tight truncate">
-                        Market Data
+                        {t("market.title")}
                     </h2>
                 </div>
                 <div className="shrink-0">
@@ -50,7 +64,7 @@ export default function MarketDataPage() {
                         }`}
                     >
                         <ChartIcon className="w-3.5 h-3.5 text-primary shrink-0" />
-                        <span className="truncate">{selectedCoin} Chart</span>
+                        <span className="truncate">{selectedCoin} {t("market.chart")}</span>
                     </button>
                     <button
                         id="mobile-tab-quote"
@@ -62,7 +76,7 @@ export default function MarketDataPage() {
                         }`}
                     >
                         <Activity className="w-3.5 h-3.5 text-primary shrink-0" />
-                        <span className="truncate">Key Quote</span>
+                        <span className="truncate">{t("market.keyQuote")}</span>
                     </button>
                     <button
                         id="mobile-tab-watchlist"
@@ -74,7 +88,7 @@ export default function MarketDataPage() {
                         }`}
                     >
                         <ListFilter className="w-3.5 h-3.5 text-primary shrink-0" />
-                        <span className="truncate">Watchlist ({favorites?.length || 0})</span>
+                        <span className="truncate">{t("market.watchlist")} ({favorites?.length || 0})</span>
                     </button>
                 </div>
             </div>

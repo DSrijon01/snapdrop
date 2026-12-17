@@ -14,6 +14,7 @@ import { X, CheckCircle, Copy, ExternalLink, Box } from "lucide-react";
 import { checkSolBalance } from "@/utils/balanceCheck";
 import { savePendingAction, recordActionSuccess, clearPendingAction, resumePendingTransactions } from "@/utils/pendingTransactions";
 import { SSLoader } from "@/components/global/theme-logo/SSLoader";
+import { useLanguage } from "@/context/LanguageContext";
 import bs58 from "bs58";
 
 const NFT3DGallery = dynamic(
@@ -53,6 +54,7 @@ export const ForSale: FC = () => {
     const { connection } = useConnection();
     const wallet = useAnchorWallet();
     const baseWallet = useWallet(); // For Umi
+    const { formatSolFiat } = useLanguage();
     const [isBuying, setIsBuying] = useState<string | null>(null);
 
     // Initialize Umi
@@ -453,9 +455,14 @@ export const ForSale: FC = () => {
                                 
                                 <div className="mt-2 sm:mt-4 pt-2 sm:pt-4 border-t border-border flex items-end justify-between gap-1">
                                     <div>
-                                        <div className="text-foreground font-bold text-xs sm:text-lg flex items-center gap-0.5 sm:gap-1">
+                                        <div className="text-foreground font-bold text-xs sm:text-lg flex items-center gap-0.5 sm:gap-1 leading-tight">
                                             {item.price} <span className="text-[9px] sm:text-xs text-muted-foreground font-normal">SOL</span>
                                         </div>
+                                        {formatSolFiat(item.price) && (
+                                            <div className="text-[9px] sm:text-[11px] font-mono text-muted-foreground leading-tight mt-0.5">
+                                                ≈ {formatSolFiat(item.price)}
+                                            </div>
+                                        )}
                                     </div>
                                     {
                                         item.seller && wallet && item.seller === wallet.publicKey.toBase58() ? (

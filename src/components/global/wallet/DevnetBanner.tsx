@@ -3,9 +3,11 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ExternalLink } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 export const DevnetBanner = () => {
   const [isVisible, setIsVisible] = useState(true);
+  const { t } = useLanguage();
 
   if (!isVisible) return null;
 
@@ -21,9 +23,7 @@ export const DevnetBanner = () => {
           <div className="flex items-center gap-2">
             <span className="text-xl">⚠️</span>
             <p className="text-sm font-medium">
-              <span className="font-bold">Solana Devnet Required:</span> This project runs on <span className="font-mono font-bold underline">Solana Devnet</span> (NOT Testnet Mode). 
-              In Phantom: ⚙️ Settings ➔ Developer Settings ➔ Change Network ➔ Select <span className="font-bold underline">Solana Devnet</span>.{" "}
-              Need Devnet SOL? Airdrop via{" "}
+              <span className="font-bold">{t("banner.devnetRequired")}</span> {t("banner.devnetBody")}{" "}
               <a
                 href="https://faucet.solana.com/"
                 target="_blank"
@@ -39,7 +39,7 @@ export const DevnetBanner = () => {
           <button
             onClick={() => setIsVisible(false)}
             className="p-1 hover:bg-yellow-600 rounded-full transition-colors ml-4"
-            aria-label="Dismiss warning"
+            aria-label={t("banner.dismiss")}
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"

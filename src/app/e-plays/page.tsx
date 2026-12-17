@@ -15,6 +15,7 @@ import toast from 'react-hot-toast';
 import { MarketCard, Market } from '@/components/features/e-plays/MarketCard';
 import { ModuleSubscriptionWidget } from '@/components/global/subscription/ModuleSubscriptionWidget';
 import { SSLoader } from '@/components/global/theme-logo/SSLoader';
+import { useLanguage } from '@/context/LanguageContext';
 
 
 type Position = {
@@ -48,6 +49,7 @@ export default function EPlaysPage() {
   const { connection } = useConnection();
   const { publicKey, sendTransaction, wallet } = useWallet();
   const anchorWallet = useAnchorWallet();
+  const { t } = useLanguage();
 
   const logPredictionTransaction = (tx: {
     marketId: string;
@@ -934,7 +936,7 @@ export default function EPlaysPage() {
         <div>
           <h1 className="text-4xl font-black font-display uppercase tracking-tight flex items-center gap-3">
             <TrendingUp className="w-8 h-8 text-primary animate-pulse" />
-            E-Plays
+            {t("eplays.title")}
           </h1>
           <div className="flex items-center gap-2 mt-2 flex-wrap">
             <p className="text-muted-foreground uppercase tracking-widest text-[10px] font-mono border border-border bg-card/45 px-3 py-1.5 rounded-full w-fit">
@@ -958,7 +960,7 @@ export default function EPlaysPage() {
                   : 'text-muted-foreground hover:text-foreground hover:bg-background/40'
               }`}
             >
-              Active Markets
+              {t("eplays.activeMarkets")}
             </button>
             <button
               onClick={() => setActiveTab('portfolio')}
@@ -968,7 +970,7 @@ export default function EPlaysPage() {
                   : 'text-muted-foreground hover:text-foreground hover:bg-background/40'
               }`}
             >
-              My Positions
+              {t("eplays.myPositions")}
               {positions.length > 0 && (
                 <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping shrink-0" />
               )}

@@ -8,6 +8,7 @@ import { ArticleDetailView } from "@/components/features/market-news/ArticleDeta
 import { ModuleSubscriptionWidget } from "@/components/global/subscription/ModuleSubscriptionWidget";
 import { SSRecapCard } from "@/components/features/market-news/SSRecapCard";
 import { MarketDigestModal } from "@/components/features/market-news/MarketDigestModal";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface MarketNewsClientProps {
   initialData: {
@@ -18,6 +19,7 @@ interface MarketNewsClientProps {
 }
 
 export function MarketNewsClient({ initialData }: MarketNewsClientProps) {
+  const { t } = useLanguage();
   const [selectedArticle, setSelectedArticle] = useState<NewsArticle | null>(null);
   const [mobileCategory, setMobileCategory] = useState<'all' | 'global' | 'crypto'>('all');
   const [showDigestModal, setShowDigestModal] = useState(false);
@@ -58,7 +60,7 @@ export function MarketNewsClient({ initialData }: MarketNewsClientProps) {
       <div className="flex items-center justify-between px-3 sm:px-6 py-2.5 sm:py-3.5 border-b border-border/40 shrink-0 gap-2 bg-background/95 backdrop-blur-md z-20">
         <div className="flex items-center gap-2 min-w-0">
           <h2 className="text-lg sm:text-2xl font-black font-display uppercase tracking-tight whitespace-nowrap">
-            Market News
+            {t("marketNews.title")}
           </h2>
           <div className="hidden sm:flex items-center gap-2 text-xs font-mono tracking-widest text-muted-foreground uppercase ml-2">
             <span className="relative flex h-2 w-2">

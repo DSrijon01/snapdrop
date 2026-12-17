@@ -25,6 +25,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { resolveNftImageUrl, handleImageFallback } from "@/utils/nftImageResolver";
 import { isStandaloneApp } from "@/utils/isStandaloneApp";
 import { ModuleSubscriptionWidget } from "@/components/global/subscription/ModuleSubscriptionWidget";
+import { useLanguage } from "@/context/LanguageContext";
 import toast from "react-hot-toast";
 
 // Transaction Data Models
@@ -212,6 +213,7 @@ const sliceAddress = (addr: string | undefined, myPubkey?: string): string => {
 export default function SSScanPage() {
   const { connection } = useConnection();
   const { connected, publicKey } = useWallet();
+  const { t, formatSolFiat } = useLanguage();
   const [mounted, setMounted] = useState(false);
   const [isAppShell, setIsAppShell] = useState(false);
 
@@ -600,13 +602,11 @@ export default function SSScanPage() {
 
           <h1 className="text-2xl sm:text-4xl md:text-5xl font-black font-display uppercase tracking-tight text-foreground flex items-center gap-2.5">
             <Database className="w-7 h-7 sm:w-10 sm:h-10 text-primary shrink-0" />
-            <span>
-              Street Sync <span className="text-primary">Scan</span>
-            </span>
+            <span>{t("ssScan.title")}</span>
           </h1>
 
           <p className="text-muted-foreground text-xs sm:text-sm max-w-xl font-medium leading-relaxed">
-            Real-time explorer for NFT gallery purchases, token bonding curves, and on-chain settlements.
+            {t("ssScan.subtitle")}
           </p>
         </div>
 
@@ -618,14 +618,14 @@ export default function SSScanPage() {
             onClick={loadAllHistory}
             disabled={isRefreshing}
             className="flex items-center gap-1.5 px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs font-mono font-bold uppercase border border-border hover:border-primary/50 bg-secondary/30 hover:bg-secondary/60 rounded-xl transition-all shadow-sm active:scale-95 disabled:opacity-50"
-            title="Refresh Ledger and sync new purchases"
+            title={t("ssScan.syncLedger")}
           >
             <RefreshCw
               size={13}
               className={`text-primary ${isRefreshing ? "animate-spin" : "hover:rotate-180 transition-transform duration-500"}`}
             />
-            <span className="hidden xs:inline">Sync Ledger</span>
-            <span className="xs:hidden">Sync</span>
+            <span className="hidden xs:inline">{t("ssScan.syncLedger")}</span>
+            <span className="xs:hidden">{t("ssScan.syncLedger")}</span>
           </button>
         </div>
       </div>
@@ -633,16 +633,16 @@ export default function SSScanPage() {
       {/* Quick Metrics Bar */}
       <div className="grid grid-cols-3 gap-2 sm:gap-4">
         <div className="glass-card p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-border/80 text-center sm:text-left">
-          <p className="text-[10px] sm:text-xs font-mono uppercase text-muted-foreground">Verified Txs</p>
+          <p className="text-[10px] sm:text-xs font-mono uppercase text-muted-foreground">{t("ssScan.verifiedTxs")}</p>
           <p className="text-base sm:text-2xl font-black font-display text-foreground mt-0.5">{totalVerifiedTxs}</p>
         </div>
         <div className="glass-card p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-border/80 text-center sm:text-left">
-          <p className="text-[10px] sm:text-xs font-mono uppercase text-muted-foreground">NFT Trades</p>
+          <p className="text-[10px] sm:text-xs font-mono uppercase text-muted-foreground">{t("ssScan.nftTrades")}</p>
           <p className="text-base sm:text-2xl font-black font-display text-primary mt-0.5">{nftTxs.length}</p>
         </div>
         <div className="glass-card p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-border/80 text-center sm:text-left">
-          <p className="text-[10px] sm:text-xs font-mono uppercase text-muted-foreground">Network</p>
-          <p className="text-base sm:text-2xl font-black font-display text-emerald-400 mt-0.5">Solana Devnet</p>
+          <p className="text-[10px] sm:text-xs font-mono uppercase text-muted-foreground">{t("ssScan.network")}</p>
+          <p className="text-base sm:text-2xl font-black font-display text-emerald-400 mt-0.5">{t("sub.solNetwork")}</p>
         </div>
       </div>
 
@@ -839,6 +839,11 @@ export default function SSScanPage() {
 
                       <div className="text-right shrink-0">
                         <div className="text-sm font-black font-mono text-primary">{tx.price} SOL</div>
+                        {Number.isFinite(Number(tx.price)) && formatSolFiat(Number(tx.price)) && (
+                          <div className="text-[10px] font-mono text-muted-foreground">
+                            ≈ {formatSolFiat(Number(tx.price))}
+                          </div>
+                        )}
                         <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                           {tx.type}
                         </span>
@@ -912,7 +917,14 @@ export default function SSScanPage() {
                           />
                           <span className="truncate max-w-[200px]">{tx.name}</span>
                         </td>
-                        <td className="p-4 text-right font-black text-primary font-mono">{tx.price} SOL</td>
+                        <td className="p-4 text-right font-black text-primary font-mono">
+                          <div>{tx.price} SOL</div>
+                          {Number.isFinite(Number(tx.price)) && formatSolFiat(Number(tx.price)) && (
+                            <div className="text-[10px] font-normal text-muted-foreground">
+                              ≈ {formatSolFiat(Number(tx.price))}
+                            </div>
+                          )}
+                        </td>
                         <td className="p-4 font-mono font-medium text-muted-foreground">
                           {sliceAddress(tx.seller, publicKey?.toBase58())}
                         </td>

@@ -26,8 +26,10 @@ import { ClientWalletMultiButton as WalletMultiButton } from "@/components/globa
 import { SubscriptionCountdownCards } from "@/components/global/subscription/SubscriptionCountdown";
 import { MobileSubscriptionActions } from "@/components/global/subscription/MobileSubscriptionActions";
 import { getStoredPhantomSession, openInPhantomBrowser } from "@/lib/wallet/phantomDeeplink";
+import { useLanguage } from "@/context/LanguageContext";
 
 export const SubscriptionModal: React.FC = () => {
+  const { t, formatSolFiat } = useLanguage();
   const {
     showModal,
     activeModuleId,
@@ -235,7 +237,7 @@ export const SubscriptionModal: React.FC = () => {
                           <span>Active Subscription</span>
                         </div>
                         <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                          Active
+                          {t("sub.active")}
                         </span>
                       </div>
 
@@ -298,6 +300,11 @@ export const SubscriptionModal: React.FC = () => {
                                   {/* Mobile-only inline price */}
                                   <span className="sm:hidden font-mono font-black text-xs text-primary">
                                     • {plan.priceSol} SOL
+                                    {formatSolFiat(plan.priceSol) && (
+                                      <span className="text-[10px] font-normal text-muted-foreground ml-1">
+                                        (≈ {formatSolFiat(plan.priceSol)})
+                                      </span>
+                                    )}
                                   </span>
                                 </div>
                                 {isSelected && (
@@ -312,9 +319,14 @@ export const SubscriptionModal: React.FC = () => {
                             </div>
 
                             <div className="hidden sm:block mt-3 pt-2 border-t border-border/40 w-full">
-                              <span className="text-base font-black font-display text-primary">
+                              <span className="text-base font-black font-display text-primary block leading-tight">
                                 {plan.priceSol} <span className="text-[10px] font-mono text-muted-foreground">SOL</span>
                               </span>
+                              {formatSolFiat(plan.priceSol) && (
+                                <span className="text-[10px] font-mono text-muted-foreground block mt-0.5">
+                                  ≈ {formatSolFiat(plan.priceSol)}
+                                </span>
+                              )}
                             </div>
                           </button>
                         );
@@ -393,7 +405,7 @@ export const SubscriptionModal: React.FC = () => {
                                 className="w-full py-3.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl flex items-center justify-center gap-2 font-bold uppercase tracking-wider text-xs transition-all focus:outline-none shadow-lg shadow-emerald-500/25 font-display cursor-pointer"
                               >
                                 <Zap className="w-4 h-4 fill-white" />
-                                <span>Enter {moduleName} Pro Dashboard</span>
+                                <span>{t("sub.enterPro", { module: moduleName })}</span>
                               </button>
                               <button
                                 onClick={handleSubscribe}
@@ -401,14 +413,14 @@ export const SubscriptionModal: React.FC = () => {
                               >
                                 <Sparkles className="w-3.5 h-3.5" />
                                 <span>
-                                  Extend by {currentPlan.durationDays} {currentPlan.durationDays === 1 ? "Day" : "Days"} ({currentPlan.priceSol} SOL)
+                                  {t("sub.extendBy", { days: currentPlan.durationDays })} ({currentPlan.priceSol} SOL{formatSolFiat(currentPlan.priceSol) ? ` ≈ ${formatSolFiat(currentPlan.priceSol)}` : ""})
                                 </span>
                               </button>
                               <button
                                 onClick={() => setShowCancelConfirm(true)}
                                 className="w-full py-2 bg-red-500/10 hover:bg-red-500/20 text-red-500 rounded-xl flex items-center justify-center gap-1.5 font-bold uppercase tracking-wider text-[11px] border border-red-500/20 hover:border-red-500/30 transition-all focus:outline-none cursor-pointer"
                               >
-                                Unsubscribe from Plan
+                                {t("sub.cancelPlan")}
                               </button>
                             </>
                           ) : (
@@ -417,7 +429,7 @@ export const SubscriptionModal: React.FC = () => {
                               className="w-full py-3.5 bg-primary text-primary-foreground hover:scale-[1.01] active:scale-[0.99] rounded-2xl flex items-center justify-center gap-2 font-bold uppercase tracking-wider text-xs transition-all focus:outline-none shadow-lg shadow-primary/20 font-display cursor-pointer"
                             >
                               <span>
-                                Subscribe Now ({currentPlan.priceSol} SOL / {currentPlan.durationDays} {currentPlan.durationDays === 1 ? "Day" : "Days"})
+                                {t("sub.subscribe")} ({currentPlan.priceSol} SOL{formatSolFiat(currentPlan.priceSol) ? ` ≈ ${formatSolFiat(currentPlan.priceSol)}` : ""})
                               </span>
                             </button>
                           )}

@@ -28,31 +28,39 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { useSubscription } from "@/context/SubscriptionContext";
+import { useLanguage } from "@/context/LanguageContext";
+import { TranslationKey } from "@/lib/i18n/translations";
 import { SolanaLogo } from "@/components/global/theme-logo/SolanaLogo";
 import { MobileIdentityStreakCard } from "@/components/responsive/MobileIdentityStreakCard";
 import { getStoredPhantomSession } from "@/lib/wallet/phantomDeeplink";
 import toast from "react-hot-toast";
 
 interface NavTab {
-  label: string;
+  labelKey: TranslationKey;
   href: string;
   icon: React.ComponentType<{ size?: number; className?: string }>;
   exact?: boolean;
 }
 
 const PRIMARY_TABS: NavTab[] = [
-  { label: "Hub", href: "/", icon: LayoutGrid, exact: true },
-  { label: "Trade", href: "/trade", icon: ArrowLeftRight },
-  { label: "E-Plays", href: "/e-plays", icon: Zap },
-  { label: "Staking", href: "/snbl", icon: PiggyBank },
+  { labelKey: "nav.hub", href: "/", icon: LayoutGrid, exact: true },
+  { labelKey: "nav.trade", href: "/trade", icon: ArrowLeftRight },
+  { labelKey: "nav.ePlays", href: "/e-plays", icon: Zap },
+  { labelKey: "nav.staking", href: "/snbl", icon: PiggyBank },
 ];
 
-const SECONDARY_MODULES = [
-  { label: "SS Terminal", href: "/openclaw", moduleId: "openclaw", icon: Terminal, desc: "AI-powered trading terminal" },
-  { label: "Market Data", href: "/market-data", moduleId: "market-data", icon: LineChart, desc: "Live charts & volume" },
-  { label: "Market News", href: "/market-news", moduleId: "market-news", icon: Newspaper, desc: "Alpha & crypto insights" },
-  { label: "SS Scan", href: "/ss-scan", moduleId: "ss-scan", icon: Search, desc: "On-chain token analyzer" },
-  { label: "Sessions", href: "/sessions", moduleId: "sessions", icon: Activity, desc: "Active trades & history" },
+const SECONDARY_MODULES: Array<{
+  labelKey: TranslationKey;
+  descKey: TranslationKey;
+  href: string;
+  moduleId: string;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+}> = [
+  { labelKey: "nav.ssTerminal", href: "/openclaw", moduleId: "openclaw", icon: Terminal, descKey: "nav.desc.openclaw" },
+  { labelKey: "nav.marketData", href: "/market-data", moduleId: "market-data", icon: LineChart, descKey: "nav.desc.marketData" },
+  { labelKey: "nav.marketNews", href: "/market-news", moduleId: "market-news", icon: Newspaper, descKey: "nav.desc.marketNews" },
+  { labelKey: "nav.ssScan", href: "/ss-scan", moduleId: "ss-scan", icon: Search, descKey: "nav.desc.ssScan" },
+  { labelKey: "nav.sessions", href: "/sessions", moduleId: "sessions", icon: Activity, descKey: "nav.desc.sessions" },
 ];
 
 export function MobileNavDock() {
@@ -61,13 +69,14 @@ export function MobileNavDock() {
   const { connected, publicKey } = useWallet();
   const { connection } = useConnection();
   const { hasAccess } = useSubscription();
+  const { solPriceUsd, formatFiat, t } = useLanguage();
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isCompactViewport, setIsCompactViewport] = useState(true);
   const [mobileWalletAddress, setMobileWalletAddress] = useState<string | null>(null);
-  const [solPrice, setSolPrice] = useState<string>("---");
   const [balance, setBalance] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
+  const formattedSolPrice = solPriceUsd !== null ? formatFiat(solPriceUsd) : "---";
 
   // Keep mobile dock aligned with WalletGate across Phantom/Solflare mobile deeplink sessions
   useEffect(() => {
@@ -155,30 +164,11 @@ export function MobileNavDock() {
     };
   }, [publicKey, connection]);
 
-  // Fetch SOL live price
-  useEffect(() => {
-    const fetchSolPrice = async () => {
-      try {
-        const response = await fetch("https://api.binance.com/api/v3/ticker/price?symbol=SOLUSDT");
-        const data = await response.json();
-        if (data.price) {
-          setSolPrice(parseFloat(data.price).toFixed(2));
-        }
-      } catch (err) {
-        console.debug("SOL price fetch error:", err);
-      }
-    };
-
-    fetchSolPrice();
-    const interval = setInterval(fetchSolPrice, 60000);
-    return () => clearInterval(interval);
-  }, []);
-
   const copyAddress = () => {
     if (!activeAddress) return;
     navigator.clipboard.writeText(activeAddress);
     setCopied(true);
-    toast.success("Wallet address copied!", { icon: "📋" });
+    toast.success(t("nav.walletCopied"), { icon: "📋" });
     setTimeout(() => setCopied(false), 2000);
   };
 
@@ -240,7 +230,7 @@ export function MobileNavDock() {
                     isActive ? "text-primary font-black" : "text-muted-foreground group-hover:text-foreground"
                   }`}
                 >
-                  {tab.label}
+                  {t(tab.labelKey)}
                 </span>
               </Link>
             );
@@ -270,7 +260,7 @@ export function MobileNavDock() {
                 isMenuOpen ? "text-primary font-black" : "text-muted-foreground"
               }`}
             >
-              Menu
+              {t("nav.menu")}
             </span>
           </button>
         </div>
@@ -308,7 +298,7 @@ export function MobileNavDock() {
                 <div className="w-12 h-1.5 rounded-full bg-muted-foreground/30 mb-2" />
                 <div className="w-full flex items-center justify-between">
                   <h3 className="text-base font-black uppercase tracking-wider font-display text-foreground">
-                    Street Sync Modules
+                    {t("nav.modulesTitle")}
                   </h3>
                   <button
                     type="button"
@@ -349,7 +339,7 @@ export function MobileNavDock() {
                       isCompactViewport ? "mb-1" : "mb-2"
                     }`}
                   >
-                    Features &amp; Tools
+                    {t("nav.featuresTools")}
                   </h4>
                   <div className={`grid grid-cols-1 ${isCompactViewport ? "gap-1.5" : "gap-2"}`}>
                     {SECONDARY_MODULES.map((item) => {
@@ -383,15 +373,15 @@ export function MobileNavDock() {
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
                                 <span className="text-xs font-black uppercase tracking-wide font-display truncate">
-                                  {item.label}
+                                  {t(item.labelKey)}
                                 </span>
                                 {isSubscribed && (
                                   <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-primary/20 dark:bg-primary/25 text-primary uppercase font-bold border border-primary/20">
-                                    PRO
+                                    {t("sub.pro")}
                                   </span>
                                 )}
                               </div>
-                              <p className="text-[10px] text-muted-foreground truncate">{item.desc}</p>
+                              <p className="text-[10px] text-muted-foreground truncate">{t(item.descKey)}</p>
                             </div>
                           </div>
                           <div
@@ -420,9 +410,9 @@ export function MobileNavDock() {
                           </div>
                           <div className="min-w-0">
                             <span className="text-xs font-black uppercase tracking-wide font-display block truncate">
-                              One Click Launch
+                              {t("nav.oneClickLaunch")}
                             </span>
-                            <p className="text-[10px] text-destructive/80 truncate">Admin Token Deployer</p>
+                            <p className="text-[10px] text-destructive/80 truncate">{t("nav.desc.launch")}</p>
                           </div>
                         </div>
                         <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ml-2 bg-destructive/15 border border-destructive/30 text-destructive group-hover:translate-x-0.5 transition-transform">
@@ -447,11 +437,11 @@ export function MobileNavDock() {
                     <div className="flex items-center gap-1.5">
                       <SolanaLogo className="w-3.5 h-3.5 drop-shadow-[0_0_6px_rgba(20,241,149,0.35)]" />
                       <span className="text-muted-foreground uppercase font-mono tracking-wider font-semibold">SOL:</span>
-                      <span className="font-bold text-foreground font-mono">${solPrice}</span>
+                      <span className="font-bold text-foreground font-mono">{formattedSolPrice}</span>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <Droplets size={12} className="text-primary shrink-0" />
-                      <span className="text-muted-foreground uppercase font-mono tracking-wider font-semibold">Fee:</span>
+                      <span className="text-muted-foreground uppercase font-mono tracking-wider font-semibold">{t("footer.fee")}</span>
                       <span className="font-mono text-foreground font-semibold">0.000005 SOL</span>
                     </div>
                   </div>
@@ -494,11 +484,11 @@ export function MobileNavDock() {
 
                   <div className="flex items-center justify-center gap-4 text-[10px] font-mono text-muted-foreground/80 pb-2">
                     <Link href="#" className="hover:text-foreground transition-colors">
-                      Terms of Service
+                      {t("footer.terms")}
                     </Link>
                     <span>•</span>
                     <Link href="#" className="hover:text-foreground transition-colors">
-                      Privacy Policy
+                      {t("footer.privacy")}
                     </Link>
                     <span>•</span>
                     <span>© 2026 Street Sync</span>

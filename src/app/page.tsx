@@ -14,10 +14,12 @@ import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { resumePendingTransactions, isInFlightActionActive } from "@/utils/pendingTransactions";
+import { useLanguage } from "@/context/LanguageContext";
 
 function StreetSyncContent() {
   const { connection } = useConnection();
   const { connected, publicKey } = useWallet();
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<'stream' | 'for-sale' | 'marketplace' | 'sell-tokens'>('stream');
   const [subTab, setSubTab] = useState<'nfts' | 'tokens'>('nfts');
   const [refreshTrigger, setRefreshTrigger] = useState(0); // For gallery
@@ -123,7 +125,7 @@ function StreetSyncContent() {
                         activeTab === 'stream' ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
                     }`}
                 >
-                    Buy and List NFTs
+                    {t("hub.buyListNfts")}
                     {activeTab === 'stream' && (
                         <motion.div 
                             layoutId="activeTab"
@@ -137,7 +139,7 @@ function StreetSyncContent() {
                         activeTab === 'for-sale' ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
                     }`}
                 >
-                    NFTs for Sale
+                    {t("hub.nftsForSale")}
                     {activeTab === 'for-sale' && (
                         <motion.div 
                             layoutId="activeTab"
@@ -151,7 +153,7 @@ function StreetSyncContent() {
                         activeTab === 'marketplace' ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
                     }`}
                 >
-                    Buy Tokens
+                    {t("hub.buyTokens")}
                     {activeTab === 'marketplace' && (
                         <motion.div 
                             layoutId="activeTab"
@@ -165,7 +167,7 @@ function StreetSyncContent() {
                         activeTab === 'sell-tokens' ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
                     }`}
                 >
-                    Sell Tokens
+                    {t("hub.sellTokens")}
                     {activeTab === 'sell-tokens' && (
                         <motion.div 
                             layoutId="activeTab"
@@ -188,7 +190,7 @@ function StreetSyncContent() {
                         <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-4 border-b border-border/60 pb-3 gap-4 font-display">
                             <h3 className="text-xl font-bold text-foreground flex items-center gap-2 font-display uppercase tracking-tight">
                                 <span className="w-1.5 h-6 bg-primary rounded-full"/>
-                                Your Stream
+                                {t("hub.yourStream")}
                             </h3>
                             
                             <div className="flex bg-muted p-1 rounded-xl border border-border">
@@ -200,7 +202,7 @@ function StreetSyncContent() {
                                             : 'text-muted-foreground hover:text-foreground'
                                     }`}
                                 >
-                                    My NFTs
+                                    {t("hub.myNfts")}
                                 </button>
                                 <button
                                     onClick={() => setSubTab('tokens')}
@@ -210,7 +212,7 @@ function StreetSyncContent() {
                                             : 'text-muted-foreground hover:text-foreground'
                                     }`}
                                 >
-                                    My Tokens / Portfolio
+                                    {t("hub.myTokens")}
                                 </button>
                             </div>
                         </div>

@@ -19,6 +19,7 @@ import { TOKEN_PROGRAM_ID, getAssociatedTokenAddress, createAssociatedTokenAccou
 import { getTokenMetadataWithCache } from "@/hooks/useTokenMetadata";
 import { resolveNftImageUrl, getFallbackImage, handleImageFallback, fetchJsonWithGatewayFailover } from "@/utils/nftImageResolver";
 import { resumePendingTransactions } from "@/utils/pendingTransactions";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface NFT {
     name: string;
@@ -72,6 +73,7 @@ export const NFTGallery: FC<Props> = ({ refreshTrigger = 0 }) => {
     const { connection } = useConnection();
     const wallet = useWallet();
     const anchorWallet = useAnchorWallet();
+    const { t } = useLanguage();
     const [nfts, setNfts] = useState<NFT[]>(wallet.publicKey ? (walletNftsCache[wallet.publicKey.toBase58()] || []) : []);
     const [loading, setLoading] = useState(wallet.publicKey ? !walletNftsCache[wallet.publicKey.toBase58()] : false);
     const [selectedNft, setSelectedNft] = useState<NFT | null>(null);
@@ -513,7 +515,7 @@ export const NFTGallery: FC<Props> = ({ refreshTrigger = 0 }) => {
                             <div className="flex items-center gap-2 mb-1">
                                 <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
                                 <h4 className="text-lg font-black text-foreground tracking-tight uppercase italic font-display">
-                                    {isDisconnected ? "Preview Collection • 3D Holographic Mode" : "Your Collection"}
+                                    {isDisconnected ? "Preview Collection • 3D Holographic Mode" : t("hub.yourCollection")}
                                 </h4>
                             </div>
                             <p className="text-xs text-muted-foreground font-light max-w-xl">
@@ -535,7 +537,7 @@ export const NFTGallery: FC<Props> = ({ refreshTrigger = 0 }) => {
                             className="px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-mono font-bold rounded-xl flex items-center gap-2 shrink-0 shadow-lg shadow-primary/20 transition-all hover:scale-105"
                         >
                             <Box size={14} />
-                            <span>Launch 3D Viewer</span>
+                            <span>{t("hub.launch3d")}</span>
                         </button>
                     </div>
 

@@ -19,6 +19,7 @@ import { getTokenMetadataWithCache, metadataCache } from "@/hooks/useTokenMetada
 import { resolveNftImageUrl, getFallbackImage, handleImageFallback, fetchJsonWithGatewayFailover } from "@/utils/nftImageResolver";
 import { NFT3DViewer } from "@/components/features/nft-marketplace/NFT3DViewer";
 import { SSLoader } from "@/components/global/theme-logo/SSLoader";
+import { useLanguage } from "@/context/LanguageContext";
 import { Box, Sparkles, ShieldCheck, Check, Layers, Info, X, Zap, ExternalLink, Copy, ArrowRight, ArrowLeft } from "lucide-react";
 
 export interface NFTDetail {
@@ -226,6 +227,7 @@ const getDisplayOffset = (index: number, currIndex: number, total: number) => {
 export const StackedNFTGallery = ({ isPaused = false }: { isPaused?: boolean } = {}) => {
     const { connection } = useConnection();
     const wallet = useWallet();
+    const { t, formatSolFiat } = useLanguage();
     const walletKeyStr = wallet.publicKey?.toBase58() ?? null;
     const { program, readOnlyProgram } = useSsNftGallery();
     const [cards, setCards] = useState<CarouselItem[]>(() => cachedCombinedCards);
@@ -1224,10 +1226,10 @@ export const StackedNFTGallery = ({ isPaused = false }: { isPaused?: boolean } =
             <div className="w-full flex flex-col items-center justify-center min-h-[280px] md:min-h-[320px] py-4 relative overflow-hidden bg-card/30 rounded-3xl border border-border">
                 <div className="text-center mb-2 relative z-10">
                     <h2 className="text-xl md:text-2xl font-black font-display uppercase tracking-tight text-foreground mb-0.5">
-                        Exclusive Drops
+                        {t("hub.exclusiveDrops")}
                     </h2>
                     <p className="text-muted-foreground text-[10px] md:text-xs max-w-lg mx-auto">
-                        Swipe through our curated collections. Select an exclusive drop to mint or purchase directly.
+                        {t("hub.exclusiveDropsSubtitle")}
                     </p>
                 </div>
                 
@@ -1256,10 +1258,10 @@ export const StackedNFTGallery = ({ isPaused = false }: { isPaused?: boolean } =
             
             <div className="text-center mb-2 relative z-10">
                 <h2 className="text-xl md:text-2xl font-black font-display uppercase tracking-tight text-foreground mb-0.5">
-                    Exclusive Drops
+                    {t("hub.exclusiveDrops")}
                 </h2>
                 <p className="text-muted-foreground text-[10px] md:text-xs max-w-lg mx-auto">
-                    Swipe through our curated collections. Select an exclusive drop to mint or purchase directly.
+                    {t("hub.exclusiveDropsSubtitle")}
                 </p>
             </div>
 
@@ -1356,9 +1358,16 @@ export const StackedNFTGallery = ({ isPaused = false }: { isPaused?: boolean } =
                                                         <motion.div 
                                                             initial={{ opacity: 0, y: 5 }}
                                                             animate={{ opacity: 1, y: 0 }}
-                                                            className="text-xs font-mono font-black text-primary mt-1"
+                                                            className="mt-1 flex flex-col items-center leading-tight"
                                                         >
-                                                            {card.price} SOL
+                                                            <span className="text-xs font-mono font-black text-primary">
+                                                                {card.price} SOL
+                                                            </span>
+                                                            {typeof card.price === "number" && formatSolFiat(card.price) && (
+                                                                <span className="text-[9px] font-mono text-white/75">
+                                                                    ≈ {formatSolFiat(card.price)}
+                                                                </span>
+                                                            )}
                                                         </motion.div>
                                                     )}
                                                 </div>
@@ -1530,7 +1539,12 @@ export const StackedNFTGallery = ({ isPaused = false }: { isPaused?: boolean } =
                                                             <p className="text-3xl font-mono font-black text-primary">
                                                                 {expandedCard.price} <span className="text-xs font-sans font-normal text-muted-foreground">SOL</span>
                                                             </p>
-                                                            <p className="text-[10px] font-mono text-primary mt-2 flex items-center gap-1 font-semibold">
+                                                            {typeof expandedCard.price === "number" && formatSolFiat(expandedCard.price) && (
+                                                                <p className="text-[11px] font-mono text-muted-foreground mt-0.5">
+                                                                    ≈ {formatSolFiat(expandedCard.price)}
+                                                                </p>
+                                                            )}
+                                                            <p className="text-[10px] font-mono text-primary mt-1.5 flex items-center gap-1 font-semibold">
                                                                 <ShieldCheck size={12} /> Instant Delivery
                                                             </p>
                                                         </div>
@@ -1628,6 +1642,11 @@ export const StackedNFTGallery = ({ isPaused = false }: { isPaused?: boolean } =
                                                         <span className="text-sm sm:text-base font-black text-primary block">
                                                             {expandedCard.price} <span className="text-[10px] text-muted-foreground font-normal">SOL</span>
                                                         </span>
+                                                        {typeof expandedCard.price === "number" && formatSolFiat(expandedCard.price) && (
+                                                            <span className="text-[9px] text-muted-foreground block">
+                                                                ≈ {formatSolFiat(expandedCard.price)}
+                                                            </span>
+                                                        )}
                                                         <span className="text-[9px] text-primary mt-0.5 flex items-center justify-center gap-1 font-bold">
                                                             Instant Delivery
                                                         </span>
@@ -1773,7 +1792,10 @@ export const StackedNFTGallery = ({ isPaused = false }: { isPaused?: boolean } =
                                                                         </div>
                                                                         <div className="text-right shrink-0">
                                                                             <span className="text-[9px] font-mono text-muted-foreground uppercase block">Price</span>
-                                                                            <span className="text-xs font-mono font-black text-primary">{nft.price} SOL</span>
+                                                                            <span className="text-xs font-mono font-black text-primary block">{nft.price} SOL</span>
+                                                                            {formatSolFiat(nft.price) && (
+                                                                                <span className="text-[9px] font-mono text-muted-foreground block">≈ {formatSolFiat(nft.price)}</span>
+                                                                            )}
                                                                         </div>
                                                                     </div>
                                                                 </motion.div>
@@ -1869,9 +1891,16 @@ export const StackedNFTGallery = ({ isPaused = false }: { isPaused?: boolean } =
                                                     {selectedNFT && (
                                                         <div className="flex items-center justify-between mb-2.5">
                                                             <span className="text-xs font-mono uppercase tracking-wider text-muted-foreground font-bold">Total Price</span>
-                                                            <span className="text-2xl font-mono font-black text-primary flex items-center gap-1">
-                                                                {selectedNFT.price} <span className="text-xs font-sans font-normal text-muted-foreground">SOL</span>
-                                                            </span>
+                                                            <div className="text-right">
+                                                                <span className="text-2xl font-mono font-black text-primary flex items-center justify-end gap-1">
+                                                                    {selectedNFT.price} <span className="text-xs font-sans font-normal text-muted-foreground">SOL</span>
+                                                                </span>
+                                                                {formatSolFiat(selectedNFT.price) && (
+                                                                    <span className="text-[11px] font-mono text-muted-foreground block">
+                                                                        ≈ {formatSolFiat(selectedNFT.price)}
+                                                                    </span>
+                                                                )}
+                                                            </div>
                                                         </div>
                                                     )}
                                                     
@@ -1972,7 +2001,12 @@ export const StackedNFTGallery = ({ isPaused = false }: { isPaused?: boolean } =
 
                                                                             <div className="p-2 bg-card border-t border-border flex items-center justify-between">
                                                                                 <span className="text-[10px] font-mono text-muted-foreground truncate mr-1">#{nft.mintAddress.slice(0, 4)}</span>
-                                                                                <span className="text-xs font-mono font-black text-primary">{nft.price} SOL</span>
+                                                                                <div className="text-right leading-tight">
+                                                                                    <span className="text-xs font-mono font-black text-primary block">{nft.price} SOL</span>
+                                                                                    {formatSolFiat(nft.price) && (
+                                                                                        <span className="text-[9px] font-mono text-muted-foreground block">≈ {formatSolFiat(nft.price)}</span>
+                                                                                    )}
+                                                                                </div>
                                                                             </div>
                                                                         </div>
                                                                     );
@@ -2001,6 +2035,11 @@ export const StackedNFTGallery = ({ isPaused = false }: { isPaused?: boolean } =
                                                                     </p>
                                                                     <p className="text-xs font-mono font-black text-primary">
                                                                         {selectedNFT.price} SOL
+                                                                        {formatSolFiat(selectedNFT.price) && (
+                                                                            <span className="text-[10px] font-normal text-muted-foreground ml-1">
+                                                                                (≈ {formatSolFiat(selectedNFT.price)})
+                                                                            </span>
+                                                                        )}
                                                                     </p>
                                                                 </div>
                                                             </div>

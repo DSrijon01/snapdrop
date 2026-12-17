@@ -10,6 +10,7 @@ import { InstallWalletModal } from "./InstallWalletModal";
 import { getStoredPhantomSession } from "@/lib/wallet/phantomDeeplink";
 import { isStandaloneApp } from "@/utils/isStandaloneApp";
 import { PhantomMobileWalletAdapter, PhantomMobileWalletName } from "@/lib/wallet/PhantomMobileWalletAdapter";
+import { useLanguage } from "@/context/LanguageContext";
 
 const BaseWalletMultiButton = dynamic(
   async () => (await import("@solana/wallet-adapter-react-ui")).WalletMultiButton,
@@ -19,6 +20,7 @@ const BaseWalletMultiButton = dynamic(
 export const ClientWalletMultiButton = (props: any) => {
   const { connected, wallet, wallets, select, connect } = useWallet();
   const { setVisible } = useWalletModal();
+  const { t } = useLanguage();
   const [showInstallModal, setShowInstallModal] = useState(false);
   const [hasPendingInstall, setHasPendingInstall] = useState(false);
   const [hasMobileSession, setHasMobileSession] = useState(false);
@@ -130,7 +132,7 @@ export const ClientWalletMultiButton = (props: any) => {
         className={`wallet-adapter-button ${props.className || ""}`}
         style={{ pointerEvents: 'auto', ...props.style }}
       >
-        {props.children || (hasPendingInstall ? "🔄 Reload to Connect" : isStandalone ? "Connect Mobile Wallet" : "Select Wallet")}
+        {props.children || (hasPendingInstall ? `🔄 ${t("gate.reloadToConnect")}` : isStandalone ? t("gate.connectMobileWallet") : t("gate.selectWallet"))}
       </button>
 
       <InstallWalletModal

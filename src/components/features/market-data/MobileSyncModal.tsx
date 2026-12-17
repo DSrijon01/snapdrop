@@ -3,6 +3,7 @@
 import { motion, AnimatePresence } from "framer-motion";
 import { FC, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface Props {
   isOpen: boolean;
@@ -11,6 +12,7 @@ interface Props {
 
 export const MobileSyncModal: FC<Props> = ({ isOpen, onClose }) => {
   const [mounted, setMounted] = useState(false);
+  const { t } = useLanguage();
 
   useEffect(() => {
     setMounted(true);
@@ -55,10 +57,10 @@ export const MobileSyncModal: FC<Props> = ({ isOpen, onClose }) => {
 
                 <div className="relative z-10 flex flex-col items-center text-center p-6">
                     <h3 className="text-2xl font-black text-foreground uppercase italic tracking-tighter transform -skew-x-6 font-display mb-2">
-                        Sync Mobile
+                        {t("mobileSync.title")}
                     </h3>
                     <p className="text-sm text-muted-foreground mb-6">
-                        Scan to access Street Sync on your mobile device.
+                        {t("mobileSync.subtitle")}
                     </p>
                     
                     <div className="bg-white p-4 rounded-xl shadow-inner mb-6">
@@ -74,7 +76,7 @@ export const MobileSyncModal: FC<Props> = ({ isOpen, onClose }) => {
                         onClick={onClose}
                         className="w-full py-3 bg-muted hover:bg-muted/80 text-foreground font-bold rounded-xl transition-colors font-display uppercase tracking-wide cursor-pointer"
                     >
-                        Close
+                        {t("mobileSync.close")}
                     </button>
                 </div>
             </div>

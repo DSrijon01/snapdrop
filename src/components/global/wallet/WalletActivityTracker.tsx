@@ -25,6 +25,7 @@ import {
   recordUserActivity,
   SESSION_EXPIRED_EVENT,
 } from "@/lib/streak/sessionActivity";
+import { useLanguage } from "@/context/LanguageContext";
 
 const INACTIVITY_CHECK_INTERVAL_MS = 30_000;
 let bootExpiryToastShown = false;
@@ -98,8 +99,8 @@ function AnimatedYellowClockIcon() {
   );
 }
 
-function showSessionTimeoutToast() {
-  toast("Session timed out. Reconnect to resume.", {
+function showSessionTimeoutToast(message: string) {
+  toast(message, {
     id: "session-timeout-toast",
     icon: <AnimatedYellowClockIcon />,
     duration: 6000,
@@ -119,6 +120,7 @@ function showSessionTimeoutToast() {
  */
 export function WalletActivityTracker() {
   const { publicKey, connected, wallet, disconnect, select } = useWallet();
+  const { t } = useLanguage();
   const [mobileWalletAddress, setMobileWalletAddress] = useState<string | null>(null);
   const [activeUtcDay, setActiveUtcDay] = useState<string>(() => getUtcDateKey());
   const wasConnectedRef = useRef(false);
@@ -148,9 +150,9 @@ export function WalletActivityTracker() {
     if (peekSessionExpiredNotice()) {
       bootExpiryToastShown = true;
       window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
-      showSessionTimeoutToast();
+      showSessionTimeoutToast(t("toast.sessionTimedOut"));
     }
-  }, []);
+  }, [t]);
 
   const activeAddress = publicKey?.toBase58() || mobileWalletAddress;
   const isSessionConnected = Boolean((connected || mobileWalletAddress) && activeAddress);
@@ -188,13 +190,13 @@ export function WalletActivityTracker() {
         } catch {}
 
         if (showNotice) {
-          showSessionTimeoutToast();
+          showSessionTimeoutToast(t("toast.sessionTimedOut"));
         }
       } finally {
         isExpiringRef.current = false;
       }
     },
-    [disconnect, select]
+    [disconnect, select, t]
   );
 
   // Track connection transitions: stamp fresh activity on login, clear on manual disconnect

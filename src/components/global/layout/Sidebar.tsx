@@ -7,15 +7,17 @@ import { useWallet } from "@solana/wallet-adapter-react";
 import { LineChart, Newspaper, Zap, Terminal, PiggyBank, Activity, Menu, X, Rocket, Search, ShieldCheck } from "lucide-react";
 import { UserAvatar } from "@/components/global/layout/UserAvatar";
 import { useSubscription } from "@/context/SubscriptionContext";
+import { useLanguage } from "@/context/LanguageContext";
+import { TranslationKey } from "@/lib/i18n/translations";
 
-const NAV_ITEMS = [
-  { label: "Market Data", href: "/market-data", moduleId: "market-data", icon: LineChart },
-  { label: "Market News", href: "/market-news", moduleId: "market-news", icon: Newspaper },
-  { label: "SS Scan", href: "/ss-scan", moduleId: "ss-scan", icon: Search },
-  { label: "E-plays", href: "/e-plays", moduleId: "e-plays", icon: Zap },
-  { label: "SS Terminal", href: "/openclaw", moduleId: "openclaw", icon: Terminal },
-  { label: "SS Staking", href: "/snbl", moduleId: "snbl", icon: PiggyBank },
-  { label: "Sessions", href: "/sessions", moduleId: "sessions", icon: Activity },
+const NAV_ITEMS: Array<{ labelKey: TranslationKey; href: string; moduleId: string; icon: any }> = [
+  { labelKey: "nav.marketData", href: "/market-data", moduleId: "market-data", icon: LineChart },
+  { labelKey: "nav.marketNews", href: "/market-news", moduleId: "market-news", icon: Newspaper },
+  { labelKey: "nav.ssScan", href: "/ss-scan", moduleId: "ss-scan", icon: Search },
+  { labelKey: "nav.ePlays", href: "/e-plays", moduleId: "e-plays", icon: Zap },
+  { labelKey: "nav.ssTerminal", href: "/openclaw", moduleId: "openclaw", icon: Terminal },
+  { labelKey: "nav.ssStaking", href: "/snbl", moduleId: "snbl", icon: PiggyBank },
+  { labelKey: "nav.sessions", href: "/sessions", moduleId: "sessions", icon: Activity },
 ];
 
 export function Sidebar() {
@@ -23,12 +25,13 @@ export function Sidebar() {
   const [isOpen, setIsOpen] = useState(false);
   const { connected, publicKey } = useWallet();
   const { hasAccess } = useSubscription();
+  const { t } = useLanguage();
 
   const isAdmin = publicKey?.toBase58() === "9CmjZcTQ8iovjbBKYgWyH6iEKFZpqAuyDpsmbQj5nRHu";
 
   const navItems = [
     ...NAV_ITEMS,
-    ...(isAdmin ? [{ label: "One Click Launch", href: "/one-click-launch", moduleId: "launch", icon: ShieldCheck }] : []),
+    ...(isAdmin ? [{ labelKey: "nav.oneClickLaunch" as TranslationKey, href: "/one-click-launch", moduleId: "launch", icon: ShieldCheck }] : []),
   ];
 
   // Auto-close sidebar on mobile when navigating to a new route
@@ -75,13 +78,13 @@ export function Sidebar() {
                     )}
                   </div>
                   <span className="md:opacity-0 md:w-0 md:group-hover:opacity-100 md:group-hover:w-auto overflow-hidden text-sm uppercase tracking-wide font-display whitespace-nowrap transition-all duration-300">
-                    {item.label}
+                    {t(item.labelKey)}
                   </span>
                 </div>
 
                 {isSubscribed && (
                   <span className="md:opacity-0 md:w-0 md:group-hover:opacity-100 md:group-hover:w-auto overflow-hidden transition-all duration-300 px-2 py-0.5 rounded-md bg-primary text-primary-foreground text-[9px] font-mono font-black tracking-wider uppercase shadow-sm shrink-0 ml-1">
-                    PRO
+                    {t("sub.pro")}
                   </span>
                 )}
               </Link>
@@ -98,7 +101,7 @@ export function Sidebar() {
           >
             <Rocket size={20} className="shrink-0 transition-transform group-hover/btn:-translate-y-1 group-hover/btn:scale-110" />
             <span className="md:opacity-0 md:w-0 md:group-hover:opacity-100 md:group-hover:w-auto overflow-hidden font-display font-black uppercase tracking-widest whitespace-nowrap transition-all duration-300">
-              Trade!
+              {t("nav.tradeExclaim")}
             </span>
           </Link>
         </div>

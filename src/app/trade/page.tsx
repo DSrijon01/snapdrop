@@ -24,8 +24,10 @@ import {
   SlidersHorizontal
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function TradePage() {
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<"swap" | "stocks" | "options" | "futures" | "perps">("swap");
   const [activeSubOption, setActiveSubOption] = useState<string>("market");
   const [isCardModalOpen, setIsCardModalOpen] = useState(false);
@@ -61,7 +63,7 @@ export default function TradePage() {
           className="text-center mb-1 mt-4 sm:mt-8"
         >
           <h1 className="text-3xl sm:text-4xl md:text-5xl font-black font-display uppercase tracking-tight text-foreground">
-            Street Sync <span className="text-primary">Trade</span>
+            Street Sync <span className="text-primary">{t("trade.title")}</span>
           </h1>
           <p className="text-muted-foreground text-[11px] sm:text-xs md:text-sm mt-2 sm:mt-3 max-w-2xl mx-auto uppercase tracking-widest font-mono border border-border bg-muted/40 py-1.5 sm:py-2 px-3 sm:px-4 rounded-full shadow-inner">
             Swap • Stocks • Options • Delivery Futures • Perpetual Swaps
@@ -81,7 +83,7 @@ export default function TradePage() {
                 : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
             }`}
           >
-            Swap Coins
+            {t("trade.swapCoins")}
           </button>
 
           <button

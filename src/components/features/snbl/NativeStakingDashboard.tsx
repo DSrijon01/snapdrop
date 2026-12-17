@@ -23,9 +23,11 @@ import {
   Info,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { useLanguage } from "@/context/LanguageContext";
 
 export function NativeStakingDashboard() {
   const { connected } = useWallet();
+  const { formatSolFiat } = useLanguage();
   const {
     loading,
     actionLoading,
@@ -164,8 +166,8 @@ export function NativeStakingDashboard() {
             </span>
             <span className="text-[10px] sm:text-xs font-mono text-primary font-bold">SOL</span>
           </div>
-          <p className="text-[10px] sm:text-[11px] text-muted-foreground font-mono mt-1 sm:mt-3">
-            Ready to stake
+          <p className="text-[10px] sm:text-[11px] text-muted-foreground font-mono mt-1 sm:mt-3 truncate">
+            {formatSolFiat(availableSol) ? `≈ ${formatSolFiat(availableSol)}` : "Ready to stake"}
           </p>
         </div>
 
@@ -182,7 +184,9 @@ export function NativeStakingDashboard() {
             <span className="text-[10px] sm:text-xs font-mono text-purple-400 font-bold">SOL</span>
           </div>
           <p className="text-[10px] sm:text-[11px] text-muted-foreground font-mono mt-1 sm:mt-3 truncate">
-            {stakeAccounts.length} position{stakeAccounts.length !== 1 ? "s" : ""}
+            {formatSolFiat(totalUserStakedSol)
+              ? `≈ ${formatSolFiat(totalUserStakedSol)} · ${stakeAccounts.length} pos`
+              : `${stakeAccounts.length} position${stakeAccounts.length !== 1 ? "s" : ""}`}
           </p>
         </div>
       </div>

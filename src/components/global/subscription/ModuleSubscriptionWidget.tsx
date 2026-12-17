@@ -7,6 +7,7 @@ import { useWallet } from "@solana/wallet-adapter-react";
 import Link from "next/link";
 import { SubscriptionBadge } from "@/components/global/subscription/SubscriptionCountdown";
 import { getStoredPhantomSession } from "@/lib/wallet/phantomDeeplink";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface ModuleSubscriptionWidgetProps {
   moduleId: string;
@@ -15,6 +16,7 @@ interface ModuleSubscriptionWidgetProps {
 export const ModuleSubscriptionWidget: React.FC<ModuleSubscriptionWidgetProps> = ({ moduleId }) => {
   const { subscriptions, hasAccess, openSubscriptionModal } = useSubscription();
   const { connected } = useWallet();
+  const { t } = useLanguage();
 
   const isWalletConnected = connected || (typeof window !== "undefined" && (Boolean(getStoredPhantomSession()) || Boolean(localStorage.getItem("streetsync_solana_auth_user"))));
 
@@ -40,7 +42,7 @@ export const ModuleSubscriptionWidget: React.FC<ModuleSubscriptionWidgetProps> =
             href={`/${moduleId}/${moduleId.replace(/-/g, "")}-pro`}
             className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-[11px] font-bold uppercase tracking-wider transition-all shadow-sm active:scale-95 shrink-0"
           >
-            <span>Pro</span>
+            <span>{t("sub.pro")}</span>
             <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />
           </Link>
         ) : (
@@ -48,7 +50,7 @@ export const ModuleSubscriptionWidget: React.FC<ModuleSubscriptionWidgetProps> =
             onClick={() => openSubscriptionModal(moduleId)}
             className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-[11px] font-bold uppercase tracking-wider transition-all shadow-sm active:scale-95 shrink-0 cursor-pointer"
           >
-            <span>Pro</span>
+            <span>{t("sub.pro")}</span>
             <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />
           </button>
         )}
@@ -67,7 +69,7 @@ export const ModuleSubscriptionWidget: React.FC<ModuleSubscriptionWidgetProps> =
             href={`/${moduleId}/${moduleId.replace(/-/g, "")}-pro`}
             className="flex items-center gap-1.5 px-4 py-2 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold uppercase tracking-wider transition-all duration-200 shadow-md shadow-primary/20 group hover:scale-[1.02] active:scale-[0.98]"
           >
-            <span>Go to Pro</span>
+            <span>{t("sub.goToPro")}</span>
             <ChevronRight className="w-4 h-4 stroke-[2.5] group-hover:translate-x-0.5 transition-transform" />
           </Link>
         ) : (
@@ -75,7 +77,7 @@ export const ModuleSubscriptionWidget: React.FC<ModuleSubscriptionWidgetProps> =
             onClick={() => openSubscriptionModal(moduleId)}
             className="flex items-center gap-1.5 px-4 py-2 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold uppercase tracking-wider transition-all duration-200 shadow-md shadow-primary/20 group hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
           >
-            <span>Unlock Pro</span>
+            <span>{t("sub.unlockPro")}</span>
             <ChevronRight className="w-4 h-4 stroke-[2.5] group-hover:translate-x-0.5 transition-transform" />
           </button>
         )}

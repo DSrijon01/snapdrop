@@ -14,6 +14,7 @@ import {
   useStreakLeaderboard,
 } from "@/lib/streak/useStreakLeaderboard";
 import { getUtcDateKey, WalletProfileRecord } from "@/lib/streak/streakDb";
+import { useLanguage } from "@/context/LanguageContext";
 
 const TIER_PREVIEW_LIMIT = 5;
 
@@ -83,6 +84,7 @@ function LeaderboardRow({
   entry: LeaderboardEntry;
   compactBorder?: boolean;
 }) {
+  const { t } = useLanguage();
   return (
     <div
       className={`p-3 sm:p-4 transition-colors ${
@@ -140,7 +142,7 @@ function LeaderboardRow({
               </span>
               {entry.isCurrentUser && (
                 <span className="px-1.5 py-0.5 rounded bg-primary text-primary-foreground text-[9px] font-mono font-black uppercase shrink-0">
-                  YOU
+                  {t("leaderboard.you")}
                 </span>
               )}
             </div>
@@ -148,7 +150,7 @@ function LeaderboardRow({
             <span
               className={`inline-flex items-center justify-center px-2 py-0.5 rounded-sm text-[9px] sm:text-[10px] font-mono font-black uppercase tracking-wider shrink-0 ${entry.levelInfo.solidBadgeClass}`}
             >
-              Level {entry.levelInfo.level}
+              {t("streak.level")} {entry.levelInfo.level}
             </span>
           </div>
 
@@ -170,15 +172,15 @@ function LeaderboardRow({
           <div className="flex items-center justify-between gap-2 text-[9px] sm:text-[10px] font-mono text-muted-foreground uppercase">
             <span className="truncate font-bold text-foreground/85">
               {entry.levelInfo.title} •{" "}
-              {entry.isStreakAlive ? `Day ${entry.streak}` : "Reset (Inactive)"} •{" "}
-              {entry.totalPoints.toLocaleString()} pts
+              {entry.isStreakAlive ? `${t("streak.day")} ${entry.streak}` : "Reset (Inactive)"} •{" "}
+              {entry.totalPoints.toLocaleString()} {t("leaderboard.pts")}
             </span>
             <span className="shrink-0">
               {!entry.isStreakAlive
                 ? "Missed day"
                 : entry.levelInfo.nextLevelDays
-                ? `${entry.daysToNextLevel}d to L${entry.levelInfo.level + 1}`
-                : "MAX"}
+                ? t("streak.toLevel", { days: entry.daysToNextLevel, level: entry.levelInfo.level + 1 })
+                : t("streak.max")}
             </span>
           </div>
         </div>
@@ -190,6 +192,7 @@ function LeaderboardRow({
 export function StreakLeaderboard() {
   const { publicKey, sendTransaction, wallet } = useWallet();
   const { connection } = useConnection();
+  const { t } = useLanguage();
   const walletAddress = publicKey ? publicKey.toBase58() : null;
 
   const {
@@ -263,7 +266,7 @@ export function StreakLeaderboard() {
 
   const habitLabel =
     habitStatus === "checked_in_today"
-      ? "Checked in today"
+      ? t("leaderboard.checkedInToday")
       : habitStatus === "at_risk"
       ? "Streak at risk"
       : `${activeDaysLast7d}/7d active`;
@@ -274,22 +277,24 @@ export function StreakLeaderboard() {
       <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border pb-3">
         <div>
           <h1 className="text-lg sm:text-2xl font-black font-display uppercase tracking-tight text-foreground">
-            Leaderboard
+            {t("leaderboard.title")}
           </h1>
           <p className="text-[11px] sm:text-xs font-mono text-muted-foreground">
             {leaderboardUnlocked ? (
               <>
                 {isAtDisplayCap
-                  ? `${totalTrackedWallets}+ users`
-                  : `${totalTrackedWallets} ${totalTrackedWallets === 1 ? "user" : "users"}`}
+                  ? t("leaderboard.users", { count: `${totalTrackedWallets}+` })
+                  : totalTrackedWallets === 1
+                  ? t("leaderboard.user", { count: totalTrackedWallets })
+                  : t("leaderboard.users", { count: totalTrackedWallets })}
                 {currentUserTopPercent !== null && totalTrackedWallets >= 3
-                  ? ` • Top ${currentUserTopPercent}%`
+                  ? ` • ${t("leaderboard.topPercent", { pct: currentUserTopPercent })}`
                   : ""}
                 {" • "}
                 {habitLabel}
               </>
             ) : (
-              `Unlocks at Level ${LEADERBOARD_UNLOCK_LEVEL}`
+              t("streak.unlockHint", { level: LEADERBOARD_UNLOCK_LEVEL })
             )}
           </p>
         </div>
@@ -339,7 +344,7 @@ export function StreakLeaderboard() {
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  By Level
+                  {t("leaderboard.byLevel")}
                 </button>
                 <button
                   type="button"
@@ -350,7 +355,7 @@ export function StreakLeaderboard() {
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  All
+                  {t("leaderboard.all")}
                 </button>
               </div>
 
@@ -359,8 +364,8 @@ export function StreakLeaderboard() {
                 onClick={refresh}
                 disabled={isRefreshing}
                 className="p-2 rounded-xl bg-card hover:bg-muted border border-border text-muted-foreground hover:text-foreground transition-colors cursor-pointer disabled:opacity-50"
-                title="Refresh Leaderboard"
-                aria-label="Refresh Leaderboard"
+                title={t("leaderboard.refresh")}
+                aria-label={t("leaderboard.refresh")}
               >
                 <RefreshCw className={`w-4 h-4 ${isRefreshing ? "animate-spin" : ""}`} />
               </button>
@@ -378,10 +383,10 @@ export function StreakLeaderboard() {
             </div>
             <div>
               <h2 className="text-sm sm:text-base font-black font-display uppercase text-foreground">
-                Reach Level {LEADERBOARD_UNLOCK_LEVEL} to Unlock Leaderboard
+                {t("leaderboard.lockedTitle")}
               </h2>
               <p className="text-xs font-mono text-muted-foreground mt-0.5">
-                Log in {daysToNextLevel} more {daysToNextLevel === 1 ? "day" : "days"} (next check-in at 00:00 UTC).
+                {t("leaderboard.lockedDesc")}
               </p>
             </div>
           </div>
@@ -389,10 +394,10 @@ export function StreakLeaderboard() {
           <div className="space-y-1.5 pt-2 border-t border-border/60">
             <div className="flex items-center justify-between text-[10px] sm:text-xs font-mono uppercase">
               <span className="font-bold text-foreground">
-                Level {levelInfo.level} • {levelInfo.title} • Day {streak}
+                {t("streak.level")} {levelInfo.level} • {levelInfo.title} • {t("streak.day")} {streak}
               </span>
               <span className="text-muted-foreground">
-                {daysToNextLevel}d to L{levelInfo.level + 1}
+                {t("streak.toLevel", { days: daysToNextLevel, level: levelInfo.level + 1 })}
               </span>
             </div>
             <div className="h-2 w-full rounded-full bg-background border border-border/60 overflow-hidden">
@@ -481,24 +486,26 @@ export function StreakLeaderboard() {
                     <span
                       className={`px-2 py-0.5 rounded-sm text-[9px] sm:text-[10px] font-mono font-black uppercase shrink-0 ${group.levelInfo.solidBadgeClass}`}
                     >
-                      Level {group.level}
+                      {t("streak.level")} {group.level}
                     </span>
                     <span className="text-xs sm:text-sm font-black font-display uppercase tracking-tight text-foreground truncate">
                       {group.levelInfo.title}
                     </span>
                     {group.containsCurrentUser && (
                       <span className="px-1.5 py-0.5 rounded bg-primary/15 text-primary border border-primary/30 text-[9px] font-mono font-black uppercase shrink-0">
-                        Your Tier
+                        {t("leaderboard.yourTier")}
                       </span>
                     )}
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0 text-[10px] sm:text-xs font-mono text-muted-foreground">
                     <span className="font-bold text-foreground/85">
-                      {group.count} {group.count === 1 ? "user" : "users"}
+                      {group.count === 1
+                        ? t("leaderboard.user", { count: group.count })
+                        : t("leaderboard.users", { count: group.count })}
                     </span>
                     {totalTrackedWallets >= 3 && (
-                      <span className="hidden sm:inline">• Top {group.topPercent}%</span>
+                      <span className="hidden sm:inline">• {t("leaderboard.topPercent", { pct: group.topPercent })}</span>
                     )}
                     {isCollapsed ? (
                       <ChevronRight className="w-4 h-4 text-muted-foreground" />
@@ -541,8 +548,8 @@ export function StreakLeaderboard() {
                         className="w-full py-2.5 text-[11px] font-mono font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground hover:bg-muted/30 transition-colors cursor-pointer"
                       >
                         {isExpandedFull
-                          ? `Show Top ${TIER_PREVIEW_LIMIT}`
-                          : `Show all ${group.count} users in Level ${group.level}`}
+                          ? t("leaderboard.showLess")
+                          : t("leaderboard.showAll", { count: group.count })}
                       </button>
                     )}
                   </div>

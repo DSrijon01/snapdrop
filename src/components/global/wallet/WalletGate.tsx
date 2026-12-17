@@ -10,17 +10,20 @@ import {
   peekSessionExpiredNotice,
   SESSION_EXPIRED_EVENT,
 } from "@/lib/streak/sessionActivity";
+import { useLanguage } from "@/context/LanguageContext";
+import { TranslationKey } from "@/lib/i18n/translations";
 
-const BOT_ITEMS = [
-  { word: "TRADE", seed: "CyberBot" },
-  { word: "PREDICT", seed: "StreetSync" },
-  { word: "MANAGE", seed: "Solana" },
-  { word: "SWAP", seed: "EW9U" },
-  { word: "NFTS", seed: "NeonRider" },
+const BOT_ITEMS: Array<{ key: TranslationKey; seed: string }> = [
+  { key: "gate.word.trade", seed: "CyberBot" },
+  { key: "gate.word.predict", seed: "StreetSync" },
+  { key: "gate.word.manage", seed: "Solana" },
+  { key: "gate.word.swap", seed: "EW9U" },
+  { key: "gate.word.nfts", seed: "NeonRider" },
 ];
 
 export function WalletGate({ children }: { children: React.ReactNode }) {
   const { connected } = useWallet();
+  const { t } = useLanguage();
   const [hasMobileSession, setHasMobileSession] = useState(false);
   const hasConnected = useRef(false);
   const [showExitMessage, setShowExitMessage] = useState(false);
@@ -123,7 +126,7 @@ export function WalletGate({ children }: { children: React.ReactNode }) {
                     className="w-7 h-7 object-contain drop-shadow-[0_0_8px_rgba(255,24,1,0.5)]"
                   />
                   <span className="text-[11px] font-black uppercase tracking-widest font-display text-foreground">
-                    {BOT_ITEMS[itemIndex].word}
+                    {t(BOT_ITEMS[itemIndex].key)}
                   </span>
                 </motion.div>
               </AnimatePresence>
@@ -133,20 +136,20 @@ export function WalletGate({ children }: { children: React.ReactNode }) {
 
           <h2 className="text-3xl sm:text-4xl lg:text-6xl font-black mb-3 sm:mb-6 text-foreground tracking-tight font-display">
             {sessionTimedOut ? (
-              <span>Session <span className="text-destructive">Timed Out</span>.</span>
+              <span>{t("gate.session")} <span className="text-destructive">{t("gate.timedOut")}</span>.</span>
             ) : showExitMessage ? (
-              <span>System <span className="text-destructive">Disconnected</span>.</span>
+              <span>{t("gate.system")} <span className="text-destructive">{t("gate.disconnected")}</span>.</span>
             ) : (
-              <span>Sync <span className="text-primary">It</span>.</span>
+              <span>{t("gate.sync")} <span className="text-primary">{t("gate.it")}</span>.</span>
             )}
           </h2>
           {sessionTimedOut && (
             <div className="mb-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-destructive/10 border border-destructive/25 text-destructive text-[11px] font-bold tracking-wide">
-              <span>Reconnect to resume.</span>
+              <span>{t("gate.reconnectToResume")}</span>
             </div>
           )}
           <p className="text-sm sm:text-base lg:text-xl text-muted-foreground mb-6 sm:mb-8 leading-relaxed font-light">
-            Do <span className="text-primary font-black">EVERYTHING</span> Crypto in One Space!
+            {t("gate.taglinePrefix")} <span className="text-primary font-black">{t("gate.taglineHighlight")}</span> {t("gate.taglineSuffix")}
           </p>
           <div className="flex justify-center">
              <WalletMultiButton className="!py-3 sm:!py-4 !px-6 sm:!px-10 !h-auto !text-base sm:!text-lg !bg-primary !text-primary-foreground hover:!bg-primary/90 hover:!scale-105 transition-all !rounded-xl !font-bold !uppercase !tracking-widest !shadow-lg !font-display" />
@@ -161,7 +164,7 @@ export function WalletGate({ children }: { children: React.ReactNode }) {
         >
           <div 
             onClick={cycleNext}
-            title="Click to cycle"
+            title={t("gate.clickToCycle")}
             className="relative group cursor-pointer flex flex-col items-center select-none"
           >
             {/* Glowing Backdrop Ring */}
@@ -202,7 +205,7 @@ export function WalletGate({ children }: { children: React.ReactNode }) {
                     transition={{ duration: 0.14 }}
                     className="text-foreground font-black tracking-widest font-display min-w-[70px] text-center inline-block"
                   >
-                    {BOT_ITEMS[itemIndex].word}
+                    {t(BOT_ITEMS[itemIndex].key)}
                   </motion.span>
                 </AnimatePresence>
               </div>
@@ -213,7 +216,7 @@ export function WalletGate({ children }: { children: React.ReactNode }) {
                   const isActive = idx === itemIndex;
                   return (
                     <button
-                      key={item.word}
+                      key={item.key}
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
@@ -232,7 +235,7 @@ export function WalletGate({ children }: { children: React.ReactNode }) {
                           transition={{ type: "spring", stiffness: 550, damping: 28 }}
                         />
                       )}
-                      <span className="relative z-10">{item.word}</span>
+                      <span className="relative z-10">{t(item.key)}</span>
                     </button>
                   );
                 })}

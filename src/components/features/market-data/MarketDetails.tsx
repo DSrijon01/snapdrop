@@ -22,6 +22,8 @@ import {
     Info
 } from 'lucide-react';
 import { useExchangeRates } from '../../../hooks/useExchangeRates';
+import { useLanguage } from '@/context/LanguageContext';
+import { SUPPORTED_LANGUAGES } from '@/lib/i18n/translations';
 
 import { 
     SecurityAsset, 
@@ -416,6 +418,7 @@ export const MarketDetails = ({
     viewMode = 'both'
 }: DetailsProps) => {
     const { rates, formatPrice } = useExchangeRates();
+    const { t } = useLanguage();
     const [ticker, setTicker] = useState<any>(null);
     const [securityAsset, setSecurityAsset] = useState<SecurityAsset | null>(null);
     const [chartData, setChartData] = useState<any[]>([]);
@@ -587,7 +590,8 @@ export const MarketDetails = ({
     const formatCompact = useCallback((val: number, cur: string) => {
         const rate = rates[cur] || 1;
         const converted = val * rate;
-        const symbol = cur === 'THB' ? '฿' : cur === 'BDT' ? '৳' : '$';
+        const symbol =
+            SUPPORTED_LANGUAGES.find((l) => l.currency === cur)?.currencySymbol || '$';
         const formatted = new Intl.NumberFormat('en-US', {
             notation: "compact",
             compactDisplay: "short",
@@ -745,7 +749,7 @@ export const MarketDetails = ({
                             </div>
                         ) : (
                             <span className="px-1.5 py-0.5 rounded-md text-[9px] sm:text-[10px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-400 border border-amber-500/30">
-                                Crypto Pair
+                                {t("market.cryptoPair")}
                             </span>
                         )}
                     </div>
@@ -760,8 +764,8 @@ export const MarketDetails = ({
                             {/* Canonical Real-World Stock Price Benchmark */}
                             {isSecurity && canonicalPriceNum > 0 && (
                                 <div className="flex items-center gap-1.5 text-xs sm:text-sm font-mono text-muted-foreground">
-                                    <span className="hidden sm:inline">Wall St Benchmark:</span>
-                                    <span className="sm:hidden">Benchmark:</span>
+                                    <span className="hidden sm:inline">{t("market.benchmark")}</span>
+                                    <span className="sm:hidden">{t("market.benchmarkShort")}</span>
                                     <span className="font-bold text-foreground">
                                         {formatPrice(canonicalPriceNum, fiat)}
                                     </span>
@@ -816,7 +820,7 @@ export const MarketDetails = ({
                                 : 'bg-primary text-primary-foreground hover:bg-primary/90'
                         }`}
                     >
-                        {favorites.includes(selectedCoin) ? 'Remove Watchlist' : '+ Add Watchlist'}
+                        {favorites.includes(selectedCoin) ? t("market.removeWatchlist") : t("market.addWatchlist")}
                     </button>
                 )}
             </div>
