@@ -16,7 +16,7 @@ export const Logo = ({ className = "", size = 40 }: LogoProps) => {
     <motion.div
       className={`relative flex items-center justify-center shrink-0 overflow-hidden rounded-xl transition-all ${
         isDark
-          ? "border border-transparent drop-shadow-[0_0_8px_rgba(250,204,21,0.22)]"
+          ? "shadow-md border border-[#2081e2]/45 group-hover:border-[#60a5fa]/75 drop-shadow-[0_0_10px_rgba(32,129,226,0.35)]"
           : "shadow-md border border-red-500/20 group-hover:border-red-500/50"
       } ${className}`}
       style={{ width: size, height: size }}
@@ -24,9 +24,9 @@ export const Logo = ({ className = "", size = 40 }: LogoProps) => {
       whileTap={{ scale: 0.95 }}
     >
       <img
-        src={isDark ? "/logo-dark.png" : "/logo.png"}
+        src={isDark ? "/logo-dark-blue.png" : "/logo.png"}
         alt="Street Sync"
-        className={`w-full h-full select-none ${isDark ? "object-contain" : "object-cover"}`}
+        className="w-full h-full select-none object-cover"
         width={size}
         height={size}
       />

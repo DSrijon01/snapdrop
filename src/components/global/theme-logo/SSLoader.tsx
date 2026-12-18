@@ -3,7 +3,7 @@
 import { useId } from "react";
 import { useTheme } from "./ThemeProvider";
 
-export type SSLoaderMode = "auto" | "red" | "yellow";
+export type SSLoaderMode = "auto" | "red" | "blue" | "yellow";
 
 export interface SSLoaderProps {
   mode?: SSLoaderMode;
@@ -28,6 +28,14 @@ const MODES = {
     line: "#111111",
     label: "#111111",
   },
+  blue: {
+    extr: "#60A5FA",
+    base: "#F0F7FF",
+    back: "#1558A8",
+    front: "#2081E2",
+    line: "#0A1628",
+    label: "#3B9BFF",
+  },
   yellow: {
     extr: "#FFFFFF",
     base: "#262626",
@@ -42,7 +50,7 @@ const CSS = `.ssl-pop{transform-origin:126px 96px;animation:ssl-pop 2.6s infinit
 
 /**
  * Street Sync liquid-fill vessel loader.
- * Automatically fills with Red in light/white mode and Yellow in dark mode when mode="auto".
+ * Automatically uses Red in light/white mode and the Blue & White SVG loader in dark mode when mode="auto".
  */
 export function SSLoader({
   mode = "auto",
@@ -53,9 +61,10 @@ export function SSLoader({
 }: SSLoaderProps) {
   const { theme } = useTheme();
   const uid = "ssl" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  const resolvedMode = mode === "auto" ? (theme === "dark" ? "yellow" : "red") : mode;
+  const resolvedMode = mode === "auto" ? (theme === "dark" ? "blue" : "red") : mode;
   const c = MODES[resolvedMode] ?? MODES.red;
   const ss = `#${uid}-ss`;
+  const svgHeight = Math.round((size * 200) / 260);
 
   return (
     <div
@@ -69,65 +78,77 @@ export function SSLoader({
       }}
     >
       <style>{CSS}</style>
-      <svg
-        viewBox="0 0 260 200"
-        width={size}
-        height={Math.round((size * 200) / 260)}
-        aria-hidden="true"
-        style={{ overflow: "visible" }}
-      >
-        <defs>
-          <path id={`${uid}-ss`} d={SS_PATH} />
-          <clipPath id={`${uid}-clip`}>
-            <use href={ss} />
-          </clipPath>
-        </defs>
-        <g className="ssl-pop">
-          <use
-            href={ss}
-            transform="translate(7 7)"
-            fill={c.extr}
-            stroke={c.line}
-            strokeWidth="10"
-            strokeLinejoin="round"
-            paintOrder="stroke"
-          />
-          <use
-            href={ss}
-            fill={c.base}
-            stroke={c.line}
-            strokeWidth="10"
-            strokeLinejoin="round"
-            paintOrder="stroke"
-          />
-          <g clipPath={`url(#${uid}-clip)`}>
-            <g className="ssl-lvl">
-              <g transform="translate(-32 -4)">
-                <path className="ssl-wv-back" d={WAVE} fill={c.back} />
+      {resolvedMode === "blue" ? (
+        <img
+          src="/ss-loader-blue.svg"
+          alt=""
+          width={size}
+          height={svgHeight}
+          aria-hidden="true"
+          className="select-none pointer-events-none"
+          style={{ width: size, height: svgHeight }}
+        />
+      ) : (
+        <svg
+          viewBox="0 0 260 200"
+          width={size}
+          height={svgHeight}
+          aria-hidden="true"
+          style={{ overflow: "visible" }}
+        >
+          <defs>
+            <path id={`${uid}-ss`} d={SS_PATH} />
+            <clipPath id={`${uid}-clip`}>
+              <use href={ss} />
+            </clipPath>
+          </defs>
+          <g className="ssl-pop">
+            <use
+              href={ss}
+              transform="translate(7 7)"
+              fill={c.extr}
+              stroke={c.line}
+              strokeWidth="10"
+              strokeLinejoin="round"
+              paintOrder="stroke"
+            />
+            <use
+              href={ss}
+              fill={c.base}
+              stroke={c.line}
+              strokeWidth="10"
+              strokeLinejoin="round"
+              paintOrder="stroke"
+            />
+            <g clipPath={`url(#${uid}-clip)`}>
+              <g className="ssl-lvl">
+                <g transform="translate(-32 -4)">
+                  <path className="ssl-wv-back" d={WAVE} fill={c.back} />
+                </g>
+                <g transform="translate(0 4)">
+                  <path className="ssl-wv-front" d={WAVE} fill={c.front} />
+                </g>
               </g>
-              <g transform="translate(0 4)">
-                <path className="ssl-wv-front" d={WAVE} fill={c.front} />
-              </g>
+              <ellipse
+                cx="74"
+                cy="46"
+                rx="34"
+                ry="8"
+                transform="rotate(-14 74 46)"
+                fill="#fff"
+                opacity=".35"
+              />
             </g>
-            <ellipse
-              cx="74"
-              cy="46"
-              rx="34"
-              ry="8"
-              transform="rotate(-14 74 46)"
-              fill="#fff"
-              opacity=".35"
+            <use
+              href={ss}
+              fill="none"
+              stroke={c.line}
+              strokeWidth="5"
+              strokeLinejoin="round"
             />
           </g>
-          <use
-            href={ss}
-            fill="none"
-            stroke={c.line}
-            strokeWidth="5"
-            strokeLinejoin="round"
-          />
-        </g>
-      </svg>
+        </svg>
+      )}
       {label ? (
         <span
           className="font-display"

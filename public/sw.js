@@ -3,6 +3,8 @@ const CACHE_NAME = 'street-sync-cache-v5';
 const STATIC_ASSETS = [
   '/manifest.json',
   '/logo.png',
+  '/logo-dark-blue.png',
+  '/ss-loader-blue.svg',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
   '/apple-touch-icon.png',
