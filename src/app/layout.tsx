@@ -69,8 +69,12 @@ export const metadata: Metadata = {
     title: "Street Sync",
   },
   icons: {
-    icon: "/pwa-192x192.png",
-    shortcut: "/pwa-192x192.png",
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/pwa-192x192.png", sizes: "192x192", type: "image/png" },
+      { url: "/logo.png", sizes: "512x512", type: "image/png" },
+    ],
+    shortcut: "/favicon.ico",
     apple: "/apple-touch-icon.png",
   },
   openGraph: {

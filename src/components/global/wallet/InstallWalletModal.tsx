@@ -320,12 +320,12 @@ export const InstallWalletModal: FC<InstallWalletModalProps> = ({
                       </button>
                     )}
 
-                    {/* Connect Solflare */}
+                    {/* Connect Solflare — Neon Yellow Primary Highlight */}
                     <button
                       onClick={handleOpenSolflareApp}
-                      className="w-full py-2.5 px-4 bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground font-display uppercase tracking-wider font-bold text-xs rounded-xl active:scale-[0.98] transition-all flex items-center justify-center gap-2 border border-border/50 cursor-pointer"
+                      className="w-full py-3.5 px-4 bg-[#FFEF46] hover:bg-[#FDE047] text-[#111111] font-display uppercase tracking-wider font-black text-sm rounded-xl active:scale-[0.98] transition-all flex items-center justify-center gap-2 border border-[#EAB308]/80 shadow-[0_6px_20px_rgba(250,204,21,0.45),0_0_14px_rgba(255,239,70,0.6)] hover:shadow-[0_6px_24px_rgba(250,204,21,0.6),0_0_18px_rgba(255,239,70,0.75)] cursor-pointer"
                     >
-                      <Zap className="w-3.5 h-3.5 text-orange-500 fill-orange-500" />
+                      <Zap className="w-4 h-4 text-[#111111] fill-[#111111]" />
                       <span>{t("walletModal.connectSolflare")}</span>
                     </button>
 

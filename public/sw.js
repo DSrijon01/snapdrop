@@ -2,6 +2,7 @@ const CACHE_NAME = 'street-sync-cache-v5';
 
 const STATIC_ASSETS = [
   '/manifest.json',
+  '/favicon.ico',
   '/logo.png',
   '/logo-dark-blue.png',
   '/ss-loader-blue.svg',
