@@ -26,9 +26,11 @@ import {
   MessageSquare as Discord,
   Droplets,
   ArrowRight,
+  Wallet,
 } from "lucide-react";
 import { useSubscription } from "@/context/SubscriptionContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useTheme } from "@/components/global/theme-logo/ThemeProvider";
 import { TranslationKey } from "@/lib/i18n/translations";
 import { SolanaLogo } from "@/components/global/theme-logo/SolanaLogo";
 import { MobileIdentityStreakCard } from "@/components/responsive/MobileIdentityStreakCard";
@@ -70,6 +72,8 @@ export function MobileNavDock() {
   const { connection } = useConnection();
   const { hasAccess } = useSubscription();
   const { solPriceUsd, formatFiat, t } = useLanguage();
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isCompactViewport, setIsCompactViewport] = useState(true);
@@ -168,7 +172,21 @@ export function MobileNavDock() {
     if (!activeAddress) return;
     navigator.clipboard.writeText(activeAddress);
     setCopied(true);
-    toast.success(t("nav.walletCopied"), { icon: "📋" });
+    toast.success(t("nav.walletCopied"), {
+      id: "wallet-copied-toast",
+      icon: (
+        <span
+          aria-hidden="true"
+          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${
+            isDark
+              ? "bg-[#2081e2]/15 border-[#2081e2]/45 text-[#2081e2]"
+              : "bg-[#DA291C]/12 border-[#DA291C]/35 text-[#DA291C]"
+          }`}
+        >
+          <Wallet className="w-3.5 h-3.5" />
+        </span>
+      ),
+    });
     setTimeout(() => setCopied(false), 2000);
   };
 

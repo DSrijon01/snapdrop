@@ -101,3 +101,7 @@ firebase-service-account*.json
 
 # IDE
 .vscode/
+
+# Internal Product Roadmaps
+/docs/FEATURE_3_EPLAYS_STREAMING_ROADMAP.md
+/docs/internal/

@@ -53,11 +53,14 @@ import {
   fetchLiveTreasuryTransactions,
 } from "@/lib/treasuryParser";
 import { TreasuryLedgerTable } from "./TreasuryLedgerTable";
+import { useTheme } from "@/components/global/theme-logo/ThemeProvider";
 import toast from "react-hot-toast";
 
 export function TreasuryAccountingDashboard() {
   const { connection } = useConnection();
   const { publicKey } = useWallet();
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
 
   const [activeWalletAddress, setActiveWalletAddress] = useState<string>(PRIMARY_TREASURY_WALLET);
   const [customInputAddress, setCustomInputAddress] = useState<string>("");
@@ -117,7 +120,21 @@ export function TreasuryAccountingDashboard() {
   const handleCopyWallet = () => {
     navigator.clipboard.writeText(activeWalletAddress);
     setCopied(true);
-    toast.success("Wallet address copied!");
+    toast.success("Wallet address copied!", {
+      id: "wallet-copied-toast",
+      icon: (
+        <span
+          aria-hidden="true"
+          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${
+            isDark
+              ? "bg-[#2081e2]/15 border-[#2081e2]/45 text-[#2081e2]"
+              : "bg-[#DA291C]/12 border-[#DA291C]/35 text-[#DA291C]"
+          }`}
+        >
+          <Wallet className="w-3.5 h-3.5" />
+        </span>
+      ),
+    });
     setTimeout(() => setCopied(false), 2000);
   };
 
