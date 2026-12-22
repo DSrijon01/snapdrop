@@ -13,6 +13,7 @@ import { NFT3DViewer } from "./NFT3DViewer";
 import { Box, ShieldCheck, Check, Copy, ExternalLink, X, ArrowUpRight, Sparkles } from "lucide-react";
 import { Program, AnchorProvider } from "@coral-xyz/anchor";
 import { withSolanaRetry, createConfirmedProvider } from "@/utils/solanaRetry";
+import { handlePossibleInsufficientBalanceError } from "@/utils/balanceCheck";
 import { IDL, PROGRAM_ID, findListingAddress, findEscrowAddress } from "@/utils/program";
 import { PublicKey, SystemProgram, ComputeBudgetProgram } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID, getAssociatedTokenAddress, createAssociatedTokenAccountInstruction } from "@solana/spl-token";
@@ -199,7 +200,14 @@ export const NFTGallery: FC<Props> = ({ refreshTrigger = 0 }) => {
             if (e.logs) {
                 console.error("Program Logs:", e.logs);
             }
-            alert(`Failed to delist: ${e.message || "Unknown error"}. Check console for details.`);
+            const isInsufficient = handlePossibleInsufficientBalanceError(e, {
+                publicKey: anchorWallet.publicKey,
+                connection,
+                actionLabel: "Delist NFT",
+            });
+            if (!isInsufficient) {
+                alert(`Failed to delist: ${e.message || "Unknown error"}. Check console for details.`);
+            }
         } finally {
             setDelistingId(null);
         }

@@ -11,6 +11,7 @@ import { publicKey as umiPublicKey, transactionBuilder, generateSigner } from "@
 import { setComputeUnitLimit, setComputeUnitPrice } from "@metaplex-foundation/mpl-toolbox";
 import { PublicKey, SystemProgram, ComputeBudgetProgram as SolanaComputeBudgetProgram, Transaction, Connection } from "@solana/web3.js";
 import { withSolanaRetry, parseSolanaErrorMessage, confirmTransactionRobust } from "@/utils/solanaRetry";
+import { checkSolBalance, handlePossibleInsufficientBalanceError } from "@/utils/balanceCheck";
 import bs58 from "bs58";
 import { useSsNftGallery, SS_NFT_GALLERY_PROGRAM_ID } from '@/hooks/useSsNftGallery';
 import { getAssociatedTokenAddress, createAssociatedTokenAccountInstruction, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID } from '@solana/spl-token';
@@ -1014,8 +1015,27 @@ export const StackedNFTGallery = ({ isPaused = false }: { isPaused?: boolean } =
             const candyGuard = await fetchCandyGuard(umi, candyMachine.mintAuthority);
             
             let paymentDestination: any = umiPublicKey("9CmjZcTQ8iovjbBKYgWyH6iEKFZpqAuyDpsmbQj5nRHu");
+            const activeCard = cards.find(c => c.candyMachineId === candyMachineIdStr);
+            let mintPriceSol = Number(activeCard?.price || 0);
             if (candyGuard.guards.solPayment.__option === 'Some') {
                 paymentDestination = candyGuard.guards.solPayment.value.destination;
+                const guardLamports = Number(candyGuard.guards.solPayment.value.lamports.basisPoints);
+                if (!isNaN(guardLamports) && guardLamports > 0) {
+                    mintPriceSol = guardLamports / 1e9;
+                }
+            }
+
+            // Pre-flight SOL balance check (mint price + ~0.015 SOL Metaplex account rent buffer)
+            const hasBalance = await checkSolBalance(
+                wallet.publicKey,
+                mintPriceSol + 0.015,
+                connection,
+                undefined,
+                "NFT Drop Mint"
+            );
+            if (!hasBalance) {
+                setStatus("Insufficient SOL balance. Use the Devnet faucet popup to get free SOL.");
+                return;
             }
             
             setStatus("Confirm Transaction...");
@@ -1070,6 +1090,11 @@ export const StackedNFTGallery = ({ isPaused = false }: { isPaused?: boolean } =
             }
         } catch (error: any) {
             console.error("Mint failed:", error);
+            handlePossibleInsufficientBalanceError(error, {
+                publicKey: wallet.publicKey,
+                connection,
+                actionLabel: "NFT Drop Mint",
+            });
             setStatus(`Mint failed: ${parseSolanaErrorMessage(error)}`);
         } finally {
             setIsMinting(false);
@@ -1090,6 +1115,20 @@ export const StackedNFTGallery = ({ isPaused = false }: { isPaused?: boolean } =
 
         if (!expandedCard?.adminWallet) {
             setStatus("Missing admin wallet reference for this stack.");
+            return;
+        }
+
+        // Pre-flight SOL balance check (NFT price + ATA rent buffer)
+        const directPriceSol = Number(nftToBuy.price || expandedCard?.price || 0);
+        const hasDirectBalance = await checkSolBalance(
+            wallet.publicKey,
+            directPriceSol + 0.003,
+            connection,
+            undefined,
+            "NFT Purchase"
+        );
+        if (!hasDirectBalance) {
+            setStatus("Insufficient SOL balance. Use the Devnet faucet popup to get free SOL.");
             return;
         }
 
@@ -1214,6 +1253,12 @@ export const StackedNFTGallery = ({ isPaused = false }: { isPaused?: boolean } =
             setSelectedNFT(null);
         } catch (error: any) {
             console.error("Purchase failed:", error);
+            handlePossibleInsufficientBalanceError(error, {
+                publicKey: wallet.publicKey,
+                requiredAmount: directPriceSol + 0.003,
+                connection,
+                actionLabel: "NFT Purchase",
+            });
             setStatus(`Purchase failed: ${parseSolanaErrorMessage(error)}`);
         } finally {
             isDirectBuyInProgress.current = false;

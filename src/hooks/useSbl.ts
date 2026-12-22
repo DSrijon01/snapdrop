@@ -9,6 +9,7 @@ import {
   createAssociatedTokenAccountInstruction,
 } from "@solana/spl-token";
 import toast from "react-hot-toast";
+import { handlePossibleInsufficientBalanceError } from "@/utils/balanceCheck";
 import idl from "../idl/snbl_sbl.json";
 
 export const SBL_PROGRAM_ID = new PublicKey(
@@ -149,7 +150,14 @@ export function useSbl() {
       return tx;
     } catch (err: any) {
       console.error("initObligation error:", err);
-      toast.error(err.message || "Failed to initialize obligation");
+      const isInsufficient = handlePossibleInsufficientBalanceError(err, {
+        publicKey,
+        connection,
+        actionLabel: "Initialize SBL Obligation",
+      });
+      if (!isInsufficient) {
+        toast.error(err.message || "Failed to initialize obligation");
+      }
       return null;
     } finally {
       setLoading(false);

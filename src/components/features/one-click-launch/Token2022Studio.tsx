@@ -36,6 +36,7 @@ import { walletAdapterIdentity } from '@metaplex-foundation/umi-signer-wallet-ad
 import { pinataUploader, setPinataJwt } from '@/utils/umiPinataUploader';
 import { compressImageForDevnet } from '@/utils/imageCompressor';
 import { HELIUS_DEVNET_RPC } from '@/utils/solanaRpc';
+import { checkSolBalance, handlePossibleInsufficientBalanceError } from '@/utils/balanceCheck';
 
 // Define the global wallet address
 const GLOBAL_WALLET = new PublicKey("9CmjZcTQ8iovjbBKYgWyH6iEKFZpqAuyDpsmbQj5nRHu");
@@ -259,6 +260,19 @@ export const Token2022Studio: React.FC<Token2022StudioProps> = ({ onListNow }) =
 
             // Fund rent for the FINAL size, but strictly create account with INITIAL size
             const lamports = await connection.getMinimumBalanceForRentExemption(finalMintLen);
+
+            // Pre-flight SOL balance check (exact mint rent + ATA rent + tx fee buffer)
+            const hasLaunchBalance = await checkSolBalance(
+                wallet.publicKey,
+                lamports / 1e9 + 0.005,
+                connection,
+                undefined,
+                "Token-2022 Launch"
+            );
+            if (!hasLaunchBalance) {
+                setStatus('Insufficient SOL balance. Use the Devnet faucet popup to get free SOL.');
+                return;
+            }
 
             const transaction = new Transaction();
 
@@ -572,7 +586,14 @@ export const Token2022Studio: React.FC<Token2022StudioProps> = ({ onListNow }) =
         } catch (error: any) {
             console.error('Launch full error details:', error);
             setStatus(`Error: ${error.message}`);
-            alert(`Failed to launch token: ${error.message}`);
+            const isInsufficient = handlePossibleInsufficientBalanceError(error, {
+                publicKey: wallet.publicKey,
+                connection,
+                actionLabel: "Token-2022 Launch",
+            });
+            if (!isInsufficient) {
+                alert(`Failed to launch token: ${error.message}`);
+            }
         } finally {
             setLoading(false);
         }

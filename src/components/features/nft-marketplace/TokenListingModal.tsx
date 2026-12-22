@@ -3,7 +3,8 @@
 import { FC, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { useWallet } from "@solana/wallet-adapter-react";
+import { useConnection, useWallet } from "@solana/wallet-adapter-react";
+import { checkSolBalance, handlePossibleInsufficientBalanceError } from "@/utils/balanceCheck";
 import { useLaunchpad } from "@/hooks/useLaunchpad";
 import { useTokenMetadata } from "@/hooks/useTokenMetadata";
 import { ExtensionType } from "@solana/spl-token";
@@ -21,6 +22,7 @@ interface Props {
 
 export const TokenListingModal: FC<Props> = ({ isOpen, onClose, token, onListComplete }) => {
     const { listTokenSecondary } = useLaunchpad();
+    const { connection } = useConnection();
     const { publicKey } = useWallet();
     const { metadata, loading: metadataLoading } = useTokenMetadata(token.mint);
     
@@ -109,6 +111,19 @@ export const TokenListingModal: FC<Props> = ({ isOpen, onClose, token, onListCom
             return;
         }
 
+        // Pre-flight check for escrow account rent + transaction fees
+        const hasGasBalance = await checkSolBalance(
+            publicKey,
+            0.005,
+            connection,
+            undefined,
+            "List Token for Sale"
+        );
+        if (!hasGasBalance) {
+            setError("Insufficient SOL balance for escrow rent & network fees.");
+            return;
+        }
+
         setIsLoading(true);
         setError("");
         setInFlightActionActive(true);
@@ -160,7 +175,17 @@ export const TokenListingModal: FC<Props> = ({ isOpen, onClose, token, onListCom
             onClose();
         } catch (err: any) {
             console.error("Listing failed:", err);
-            setError(err.message || "Failed to list token. Please check console.");
+            const isInsufficient = handlePossibleInsufficientBalanceError(err, {
+                publicKey,
+                requiredAmount: 0.005,
+                connection,
+                actionLabel: "List Token for Sale",
+            });
+            setError(
+                isInsufficient
+                    ? "Insufficient SOL balance for listing rent & network fees."
+                    : err.message || "Failed to list token. Please check console."
+            );
         } finally {
             setInFlightActionActive(false);
             setIsLoading(false);

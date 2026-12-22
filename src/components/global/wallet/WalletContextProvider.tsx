@@ -1,12 +1,12 @@
 "use client";
 
-import { FC, ReactNode, useMemo, useEffect } from "react";
+import { FC, ReactNode, useMemo, useEffect, useCallback } from "react";
 import {
   ConnectionProvider,
   WalletProvider,
   useWallet,
 } from "@solana/wallet-adapter-react";
-import { WalletAdapterNetwork } from "@solana/wallet-adapter-base";
+import { WalletAdapterNetwork, WalletError } from "@solana/wallet-adapter-base";
 import {
   PhantomWalletAdapter,
   SolflareWalletAdapter,
@@ -41,6 +41,7 @@ import {
 import { isStandaloneApp } from "@/utils/isStandaloneApp";
 import { resumePendingTransactions } from "@/utils/pendingTransactions";
 import { purgeExpiredWalletSessionOnBoot } from "@/lib/streak/sessionActivity";
+import { handlePossibleInsufficientBalanceError } from "@/utils/balanceCheck";
 
 /**
  * Listens for newly installed wallet extensions on desktop and handles auto-reconnect on reload
@@ -320,14 +321,20 @@ const PhantomMobileRedirectWatcher: FC = () => {
           console.warn("[PhantomMobileRedirectWatcher] Devnet connection error:", connErr);
         }
       } else if (res.type === "error") {
-        const rawErr = res.error || "Connection or transaction cancelled in Phantom.";
-        if (rawErr.toLowerCase().includes("unexpected error") || rawErr.includes("-32603")) {
-          toast.error(
-            "Phantom Simulation Error: Please ensure Phantom is set to Solana Devnet (Phantom ⚙️ ➔ Developer Settings ➔ Solana Devnet) and retry.",
-            { duration: 6000 }
-          );
-        } else {
-          toast.error(rawErr);
+        const rawErr = res.error || "Connection or transaction cancelled in wallet.";
+        const handledInsufficient = handlePossibleInsufficientBalanceError(rawErr, {
+          walletAddress: getStoredPhantomSession()?.publicKey || null,
+          actionLabel: "Mobile Wallet Transaction",
+        });
+        if (!handledInsufficient) {
+          if (rawErr.toLowerCase().includes("unexpected error") || rawErr.includes("-32603")) {
+            toast.error(
+              "Wallet Simulation Error: Please ensure your wallet is set to Solana Devnet (Settings ➔ Developer Settings ➔ Solana Devnet) and retry.",
+              { duration: 6000 }
+            );
+          } else {
+            toast.error(rawErr);
+          }
         }
       }
     } else {
@@ -547,13 +554,27 @@ export const WalletContextProvider: FC<{ children: ReactNode }> = ({
     [network]
   );
 
+  // Universal safety net across ALL wallet adapters (Phantom, Solflare, Coinbase,
+  // Trust, Android MWA, Backpack, and any Wallet Standard extension):
+  // whenever any adapter emits an insufficient-balance error, surface the popup modal.
+  const handleWalletError = useCallback((error: WalletError, adapter?: any) => {
+    handlePossibleInsufficientBalanceError(error, {
+      publicKey: adapter?.publicKey ?? null,
+      walletAddress:
+        adapter?.publicKey?.toBase58?.() ||
+        getStoredPhantomSession()?.publicKey ||
+        null,
+      actionLabel: adapter?.name ? `${adapter.name} Transaction` : "Solana Transaction",
+    });
+  }, []);
+
   // Keep autoConnect enabled so:
   // - After a 30m timeout boot purge (which already cleared `walletName` & MWA cache above),
   //   boot stays cleanly logged out, AND clicking any wallet in WalletModal or MWA immediately connects.
   // - Within 30m active sessions, desktop extensions, mobile deeplinks, and MWA silently restore on reload.
   return (
     <ConnectionProvider endpoint={endpoint} config={{ commitment: "confirmed" }}>
-      <WalletProvider wallets={wallets} autoConnect={true}>
+      <WalletProvider wallets={wallets} autoConnect={true} onError={handleWalletError}>
         <WalletModalProvider>
           <WalletExtensionWatcher />
           <PhantomMobileRedirectWatcher />

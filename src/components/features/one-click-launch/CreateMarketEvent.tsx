@@ -6,6 +6,7 @@ import { Program, Idl, BN } from '@coral-xyz/anchor';
 import { PublicKey, SystemProgram, Transaction, ComputeBudgetProgram, LAMPORTS_PER_SOL } from '@solana/web3.js';
 import { TOKEN_PROGRAM_ID } from '@solana/spl-token';
 import { createConfirmedProvider, parseSolanaErrorMessage } from '@/utils/solanaRetry';
+import { openInsufficientBalanceModal } from '@/utils/balanceCheck';
 import idl from '../../../idl/e_plays.json';
 import { 
     Text, 
@@ -307,6 +308,14 @@ export const CreateMarketEvent: FC<CreateMarketEventProps> = ({ onSwitchToResolv
             const currentLamports = await connection.getBalance(publicKey, 'confirmed');
             const currentSol = currentLamports / LAMPORTS_PER_SOL;
             if (currentSol < 0.008) {
+                openInsufficientBalanceModal({
+                    publicKey,
+                    walletAddress: publicKey.toBase58(),
+                    currentBalance: currentSol,
+                    requiredAmount: 0.008,
+                    connection,
+                    actionLabel: "Create Prediction Market",
+                });
                 setStatus({
                     type: 'error',
                     message: `Insufficient Devnet SOL (${currentSol.toFixed(4)} SOL). Creating a market requires at least ~0.008 SOL for rent-exempt account initialization of the Market State and YES/NO SPL Mints.`

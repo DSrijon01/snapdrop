@@ -25,6 +25,7 @@ import toast from "react-hot-toast";
 import { useCbl, CBL_PROGRAM_ID, DEFAULT_CBL_MARKET_ID } from "@/hooks/useCbl";
 import { UsdssIcon } from "@/components/common/UsdssIcon";
 import { savePendingAction, clearPendingAction } from "@/utils/pendingTransactions";
+import { openInsufficientBalanceModal, handlePossibleInsufficientBalanceError } from "@/utils/balanceCheck";
 
 // Established Crypto Assets & Tokenized Currencies
 export interface CryptoAsset {
@@ -271,7 +272,18 @@ export function LendingBorrowingDashboard() {
     }
     const available = walletBalances[selectedAssetKey] || 0;
     if (amt > available) {
-      toast.error(`Insufficient ${selectedAssetKey}`);
+      if (selectedAssetKey === "SOL") {
+        openInsufficientBalanceModal({
+          publicKey,
+          walletAddress: publicKey?.toBase58() || null,
+          currentBalance: available,
+          requiredAmount: amt,
+          connection,
+          actionLabel: "SOL Collateral Deposit",
+        });
+      } else {
+        toast.error(`Insufficient ${selectedAssetKey}`);
+      }
       return;
     }
 
@@ -290,6 +302,16 @@ export function LendingBorrowingDashboard() {
           await sendTransaction(tx, connection);
           toast.success(`Solana Devnet: Pledged ${amt} SOL into vault escrow!`);
         } catch (e: any) {
+          if (
+            handlePossibleInsufficientBalanceError(e, {
+              publicKey,
+              requiredAmount: Math.min(amt, 0.01),
+              connection,
+              actionLabel: "SOL Collateral Deposit",
+            })
+          ) {
+            return;
+          }
           console.debug("Devnet transaction skipped or in simulation mode:", e?.message);
         }
       }

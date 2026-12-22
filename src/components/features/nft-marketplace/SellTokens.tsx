@@ -3,7 +3,7 @@
 import { FC, useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
-import { checkSolBalance } from "@/utils/balanceCheck";
+import { checkSolBalance, handlePossibleInsufficientBalanceError } from "@/utils/balanceCheck";
 import { useLaunchpad, TokenListingAccount } from "@/hooks/useLaunchpad";
 import { useTokenMetadata } from "@/hooks/useTokenMetadata";
 import { BN } from "@coral-xyz/anchor";
@@ -283,7 +283,13 @@ export const SellTokens: FC = () => {
         }
 
         const priceSol = Number(listing.account.price) / 1e9;
-        const isBalanceOk = await checkSolBalance(publicKey, priceSol, connection);
+        const isBalanceOk = await checkSolBalance(
+            publicKey,
+            priceSol,
+            connection,
+            undefined,
+            "Secondary Token Purchase"
+        );
         if (!isBalanceOk) return;
 
         setActiveOperationId(listing.publicKey.toBase58());
@@ -341,7 +347,15 @@ export const SellTokens: FC = () => {
                     console.error("Transaction logs:", e.getLogs());
                 } catch (logErr) {}
             }
-            toast.error(`Purchase failed: ${e.message || e}`);
+            const isInsufficient = handlePossibleInsufficientBalanceError(e, {
+                publicKey,
+                requiredAmount: priceSol,
+                connection,
+                actionLabel: "Secondary Token Purchase",
+            });
+            if (!isInsufficient) {
+                toast.error(`Purchase failed: ${e.message || e}`);
+            }
         } finally {
             setInFlightActionActive(false);
             setActiveOperationId(null);

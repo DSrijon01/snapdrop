@@ -121,8 +121,8 @@ export function StakingDashboard() {
           <div className="mt-8">
             <button
               onClick={() => stakeTokens(parseFloat(stakeAmount) * 10 ** 9)}
-              disabled={loading || !stakeAmount || parseFloat(stakeAmount) <= 0 || parseFloat(stakeAmount) * 10 ** 9 > solBalance}
-              className="w-full bg-primary text-primary-foreground font-bold text-xl py-4 rounded-2xl hover:bg-primary/90 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-lg shadow-primary/20"
+              disabled={loading || !stakeAmount || parseFloat(stakeAmount) <= 0}
+              className="w-full bg-primary text-primary-foreground font-bold text-xl py-4 rounded-2xl hover:bg-primary/90 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-lg shadow-primary/20 cursor-pointer"
             >
               {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : null}
               {parseFloat(stakeAmount) * 10 ** 9 > solBalance ? "Insufficient SOL Balance" : "Stake SOL"}

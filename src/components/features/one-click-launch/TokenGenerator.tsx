@@ -13,6 +13,7 @@ import { setComputeUnitLimit, setComputeUnitPrice } from '@metaplex-foundation/m
 import { compressImageForDevnet } from '@/utils/imageCompressor';
 import { HELIUS_DEVNET_RPC } from '@/utils/solanaRpc';
 import { withSolanaRetry } from '@/utils/solanaRetry';
+import { checkSolBalance, handlePossibleInsufficientBalanceError } from '@/utils/balanceCheck';
 
 type TokenGeneratorProps = {
     onListNow: (tokenAccountInfo: any) => void;
@@ -59,6 +60,19 @@ export const TokenGenerator: React.FC<TokenGeneratorProps> = ({ onListNow }) => 
         }
         if (!name || !symbol || !imageFile || !totalSupply || !decimals) {
             alert('Please fill out all fields and upload an image.');
+            return;
+        }
+
+        // Pre-flight SOL balance check (~0.015 SOL for mint + metadata + ATA rent)
+        const hasLaunchBalance = await checkSolBalance(
+            wallet.publicKey,
+            0.015,
+            connection,
+            undefined,
+            "SPL Token Launch"
+        );
+        if (!hasLaunchBalance) {
+            setStatus('Insufficient SOL balance. Use the Devnet faucet popup to get free SOL.');
             return;
         }
 
@@ -137,7 +151,14 @@ export const TokenGenerator: React.FC<TokenGeneratorProps> = ({ onListNow }) => 
         } catch (error: any) {
             console.error('Launch full error details:', error);
             setStatus(`Error: ${error.message}`);
-            alert(`Failed to launch token: ${error.message}\nPlease check the browser console for details.`);
+            const isInsufficient = handlePossibleInsufficientBalanceError(error, {
+                publicKey: wallet.publicKey,
+                connection,
+                actionLabel: "SPL Token Launch",
+            });
+            if (!isInsufficient) {
+                alert(`Failed to launch token: ${error.message}\nPlease check the browser console for details.`);
+            }
         } finally {
             setLoading(false);
         }

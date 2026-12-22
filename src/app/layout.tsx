@@ -16,6 +16,7 @@ import { SubscriptionModal } from "@/components/global/subscription/Subscription
 import { PWARegister } from "@/components/global/pwa/PWARegister";
 import { InstallPromptModal } from "@/components/global/pwa/InstallPromptModal";
 import { WalletActivityTracker } from "@/components/global/wallet/WalletActivityTracker";
+import { InsufficientBalanceModal } from "@/components/global/wallet/InsufficientBalanceModal";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -269,6 +270,7 @@ export default function RootLayout({
                 <InstallPromptModal />
                 <Toaster position="bottom-right" />
                 <SubscriptionModal />
+                <InsufficientBalanceModal />
               </SubscriptionProvider>
             </WalletContextProvider>
           </LanguageProvider>

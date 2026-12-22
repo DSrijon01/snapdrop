@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { useWallet } from "@solana/wallet-adapter-react";
 import toast from "react-hot-toast";
+import { openInsufficientBalanceModal } from "@/utils/balanceCheck";
 
 export interface OptionUnderlying {
   symbol: string;
@@ -281,7 +282,13 @@ export function BuyOptionsTerminal() {
       return;
     }
     if (currency === "SOL" && totalCostSol > solBalance) {
-      toast.error("Insufficient SOL balance for this option purchase.");
+      openInsufficientBalanceModal({
+        publicKey,
+        walletAddress: publicKey?.toBase58() || null,
+        currentBalance: solBalance,
+        requiredAmount: totalCostSol,
+        actionLabel: "Options Purchase",
+      });
       return;
     }
 

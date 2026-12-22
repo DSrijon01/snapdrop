@@ -11,6 +11,7 @@ import { mplTokenMetadata, fetchAllDigitalAssetByOwner } from "@metaplex-foundat
 import { LAMPORTS_PER_SOL } from "@solana/web3.js";
 import { HELIUS_DEVNET_RPC } from "@/utils/solanaRpc";
 import { withSolanaRetry } from "@/utils/solanaRetry";
+import { checkSolBalance, handlePossibleInsufficientBalanceError } from "@/utils/balanceCheck";
 
 interface Props {
     onMintSuccess?: () => void;
@@ -150,8 +151,26 @@ export const CandyMachineMint: FC<Props> = ({ onMintSuccess }) => {
             const candyGuard = await fetchCandyGuard(umi, candyMachine.mintAuthority);
 
             let paymentDestination: any = umiPublicKey("9CmjZcTQ8iovjbBKYgWyH6iEKFZpqAuyDpsmbQj5nRHu");
+            let mintPriceSol = 0;
             if (candyGuard.guards.solPayment.__option === 'Some') {
                 paymentDestination = candyGuard.guards.solPayment.value.destination;
+                const guardLamports = Number(candyGuard.guards.solPayment.value.lamports.basisPoints);
+                if (!isNaN(guardLamports) && guardLamports > 0) {
+                    mintPriceSol = guardLamports / LAMPORTS_PER_SOL;
+                }
+            }
+
+            // Pre-flight SOL balance check (mint price + ~0.015 SOL Metaplex rent buffer)
+            const hasBalance = await checkSolBalance(
+                wallet.publicKey,
+                mintPriceSol + 0.015,
+                connection,
+                checkBalance,
+                "NFT Mint"
+            );
+            if (!hasBalance) {
+                setStatus("Insufficient SOL balance. Use the Devnet faucet popup to get free SOL.");
+                return;
             }
             
             setStatus("Minting NFT (Confirm Transaction)...");
@@ -194,6 +213,12 @@ export const CandyMachineMint: FC<Props> = ({ onMintSuccess }) => {
 
         } catch (error: any) {
             console.error("Mint failed:", error);
+            handlePossibleInsufficientBalanceError(error, {
+                publicKey: wallet.publicKey,
+                connection,
+                onSuccess: checkBalance,
+                actionLabel: "NFT Mint",
+            });
             let message = "Mint failed! ";
             if (error.message) {
                  message += error.message;

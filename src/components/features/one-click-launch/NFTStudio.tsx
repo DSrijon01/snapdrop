@@ -11,6 +11,7 @@ import { CarouselItem } from '@/app/snbl/_components/StackedNFTGallery';
 import { compressImageForDevnet } from '@/utils/imageCompressor';
 import { HELIUS_DEVNET_RPC } from '@/utils/solanaRpc';
 import { withSolanaRetry } from '@/utils/solanaRetry';
+import { handlePossibleInsufficientBalanceError } from '@/utils/balanceCheck';
 
 interface NFTAsset {
     id: string;
@@ -225,6 +226,11 @@ export const NFTStudio: FC = () => {
             setCoverPreview(null);
         } catch (error: any) {
             console.error(error);
+            handlePossibleInsufficientBalanceError(error, {
+                publicKey: wallet.publicKey,
+                connection,
+                actionLabel: "Candy Machine Drop Launch",
+            });
             setStatus(`Error: ${error.message}`);
         } finally {
             setIsLoading(false);
@@ -299,6 +305,11 @@ export const NFTStudio: FC = () => {
             setAssets([]); // Clear
         } catch (error: any) {
             console.error(error);
+            handlePossibleInsufficientBalanceError(error, {
+                publicKey: wallet.publicKey,
+                connection,
+                actionLabel: "Direct NFT Mint",
+            });
             setStatus(`Error: ${error.message}`);
         } finally {
             setIsLoading(false);

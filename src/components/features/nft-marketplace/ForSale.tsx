@@ -11,7 +11,7 @@ import dynamic from "next/dynamic";
 import { withSolanaRetry, createConfirmedProvider } from "@/utils/solanaRetry";
 import { NFT3DViewer } from "./NFT3DViewer";
 import { X, CheckCircle, Copy, ExternalLink, Box } from "lucide-react";
-import { checkSolBalance } from "@/utils/balanceCheck";
+import { checkSolBalance, handlePossibleInsufficientBalanceError } from "@/utils/balanceCheck";
 import { savePendingAction, recordActionSuccess, clearPendingAction, resumePendingTransactions } from "@/utils/pendingTransactions";
 import { SSLoader } from "@/components/global/theme-logo/SSLoader";
 import { useLanguage } from "@/context/LanguageContext";
@@ -188,14 +188,26 @@ export const ForSale: FC = () => {
     });
 
     const handleBuy = async (item: any) => {
-        if (!wallet) {
+        const effectivePubkey = wallet?.publicKey || baseWallet.publicKey;
+        if (!effectivePubkey) {
             alert("Please connect your wallet!");
             return;
         }
 
         const priceSol = Number(item.price);
-        const isBalanceOk = await checkSolBalance(wallet.publicKey, priceSol, connection);
+        const isBalanceOk = await checkSolBalance(
+            effectivePubkey,
+            priceSol,
+            connection,
+            undefined,
+            "NFT Marketplace Purchase"
+        );
         if (!isBalanceOk) return;
+
+        if (!wallet) {
+            alert("Please reconnect your wallet to sign this marketplace transaction.");
+            return;
+        }
 
         setIsBuying(item.id);
 
@@ -287,7 +299,15 @@ export const ForSale: FC = () => {
 
         } catch (error) {
             console.error("Buy failed:", error);
-            alert("Purchase failed. See console.");
+            const isInsufficient = handlePossibleInsufficientBalanceError(error, {
+                publicKey: wallet.publicKey,
+                requiredAmount: priceSol,
+                connection,
+                actionLabel: "NFT Marketplace Purchase",
+            });
+            if (!isInsufficient) {
+                alert("Purchase failed. See console.");
+            }
         } finally {
             localStorage.removeItem('street_sync_pending_nft_buy');
             localStorage.removeItem('street_sync_last_signed_tx');

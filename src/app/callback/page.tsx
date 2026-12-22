@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { processPhantomMobileRedirect } from "@/lib/wallet/phantomDeeplink";
+import { processPhantomMobileRedirect, getStoredPhantomSession } from "@/lib/wallet/phantomDeeplink";
 import { Connection } from "@solana/web3.js";
 import { HELIUS_DEVNET_RPC } from "@/utils/solanaRpc";
-import { resumePendingTransactions } from "@/utils/pendingTransactions";
+import { resumePendingTransactions, clearPendingAction } from "@/utils/pendingTransactions";
+import { isInsufficientBalanceError, queueInsufficientBalanceModalAfterNavigation } from "@/utils/balanceCheck";
 import { Loader2, CheckCircle2 } from "lucide-react";
 
 export default function CallbackPage() {
@@ -19,12 +20,25 @@ export default function CallbackPage() {
       try {
         const result = processPhantomMobileRedirect();
         if (result.handled) {
-          setStatus("Wallet action confirmed! Resuming transaction...");
-          try {
-            const connection = new Connection(HELIUS_DEVNET_RPC, "confirmed");
-            await resumePendingTransactions(connection);
-          } catch (resErr) {
-            console.warn("[CallbackPage] Resumption note:", resErr);
+          if (result.type === "error") {
+            const rawErr = result.error || "";
+            if (isInsufficientBalanceError(rawErr)) {
+              clearPendingAction();
+              queueInsufficientBalanceModalAfterNavigation({
+                walletAddress: getStoredPhantomSession()?.publicKey || null,
+                actionLabel: "Mobile Wallet Transaction",
+                reason: rawErr,
+              });
+              setStatus("Insufficient Devnet SOL balance. Returning to app...");
+            }
+          } else {
+            setStatus("Wallet action confirmed! Resuming transaction...");
+            try {
+              const connection = new Connection(HELIUS_DEVNET_RPC, "confirmed");
+              await resumePendingTransactions(connection);
+            } catch (resErr) {
+              console.warn("[CallbackPage] Resumption note:", resErr);
+            }
           }
         }
       } catch (e) {

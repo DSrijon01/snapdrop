@@ -2,6 +2,11 @@ import { Connection, PublicKey, Transaction, VersionedTransaction, Keypair } fro
 import { BN } from "@coral-xyz/anchor";
 import bs58 from "bs58";
 import { withSolanaRetry, confirmTransactionRobust } from "@/utils/solanaRetry";
+import {
+    isInsufficientBalanceError,
+    openInsufficientBalanceModal,
+    queueInsufficientBalanceModalAfterNavigation,
+} from "@/utils/balanceCheck";
 import toast from "react-hot-toast";
 
 export type PendingActionType = 
@@ -598,6 +603,42 @@ export async function resumePendingTransactions(connection: Connection): Promise
         }
     } catch (err: any) {
         console.error("[PendingTransactions] Resumption execution failed:", err);
+        if (isInsufficientBalanceError(err)) {
+            const actionLabelMap: Partial<Record<PendingActionType, string>> = {
+                NFT_BUY: "NFT Purchase",
+                NFT_LISTING: "NFT Listing Fee",
+                TOKEN_BUY: "Token Purchase",
+                TOKEN_LISTING: "List Token for Sale",
+                TOKEN_SECONDARY_BUY: "Secondary Token Purchase",
+                EPLAYS_BUY: "Prediction Market Order",
+                EPLAYS_CLAIM: "Claim Prediction Winnings",
+                SUBSCRIPTION_BUY: "Pro Subscription",
+                SNBL_STAKE: "SOL Staking",
+                SNBL_UNSTAKE: "SOL Unstaking",
+                SNBL_DEACTIVATE: "Deactivate Stake",
+                SNBL_WITHDRAW: "Withdraw Stake",
+            };
+            const modalPayload = {
+                walletAddress: pending?.data?.buyer || pending?.data?.seller || pending?.data?.walletKey || null,
+                requiredAmount:
+                    typeof pending?.data?.price === "number"
+                        ? pending.data.price
+                        : typeof pending?.data?.amount === "number"
+                        ? pending.data.amount
+                        : typeof pending?.data?.amountSol === "number"
+                        ? pending.data.amountSol
+                        : undefined,
+                actionLabel: pending?.type ? actionLabelMap[pending.type] || "Solana Transaction" : "Mobile Transaction",
+                reason: err?.message,
+            };
+            clearPendingAction();
+            if (typeof window !== "undefined" && window.location.pathname === "/callback") {
+                queueInsufficientBalanceModalAfterNavigation(modalPayload);
+            } else {
+                openInsufficientBalanceModal({ ...modalPayload, connection });
+            }
+            return false;
+        }
         // If error indicates already processed, treat as success
         const errStr = (err?.message || "").toLowerCase();
         if (errStr.includes("already been processed") || errStr.includes("0x0")) {

@@ -17,6 +17,7 @@ import {
 import { useWallet, useConnection } from "@solana/wallet-adapter-react";
 import { Transaction, SystemProgram, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import { AgentExecutionEngine, TokenPrice } from "./AgentExecutionEngine";
+import { checkSolBalance, handlePossibleInsufficientBalanceError } from "@/utils/balanceCheck";
 
 interface PositionsPaneProps {
   engine: AgentExecutionEngine;
@@ -73,6 +74,18 @@ export const PositionsPane: React.FC<PositionsPaneProps> = ({ engine, balances, 
     }
     if (!agentAddress) return;
 
+    const hasBalance = await checkSolBalance(
+      publicKey,
+      amountSol,
+      connection,
+      refreshBalance,
+      "Fund SS Terminal Vault"
+    );
+    if (!hasBalance) {
+      engine.addLog(`Insufficient SOL balance to fund ${amountSol} SOL. Request Devnet SOL from the faucet popup.`, "error");
+      return;
+    }
+
     setIsFunding(true);
     try {
       engine.addLog(`Initiating transfer of ${amountSol} SOL from your wallet to SS Terminal Agent Vault...`, "info");
@@ -92,6 +105,13 @@ export const PositionsPane: React.FC<PositionsPaneProps> = ({ engine, balances, 
       engine.addLog(`Agent Vault successfully funded with ${amountSol} SOL!`, "success", sig);
       await refreshBalance();
     } catch (err: any) {
+      handlePossibleInsufficientBalanceError(err, {
+        publicKey,
+        requiredAmount: amountSol,
+        connection,
+        onSuccess: refreshBalance,
+        actionLabel: "Fund SS Terminal Vault",
+      });
       engine.addLog(`Funding failed: ${err.message}`, "error");
     } finally {
       setIsFunding(false);

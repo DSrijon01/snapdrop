@@ -1,5 +1,9 @@
 import { Connection } from "@solana/web3.js";
 import { AnchorProvider } from "@coral-xyz/anchor";
+import {
+    isInsufficientBalanceError,
+    openInsufficientBalanceModal,
+} from "@/utils/balanceCheck";
 
 /**
  * Executes an async Solana RPC or transaction operation with automatic retry
@@ -47,12 +51,7 @@ export async function withSolanaRetry<T>(
             }
 
             // 2. Insufficient balance MUST NEVER RETRY
-            const isInsufficientFunds = 
-                errorStr.includes("insufficient lamports") ||
-                errorStr.includes("insufficient funds") ||
-                errorStr.includes("0x1");
-
-            if (isInsufficientFunds) {
+            if (isInsufficientBalanceError(err)) {
                 throw err;
             }
 
@@ -388,8 +387,11 @@ export function parseSolanaErrorMessage(err: any): string {
         return "Phantom Wallet Network Mismatch: Your Phantom wallet is set to 'Testnet Mode' instead of Solana Devnet! Please open Phantom ➔ Settings (⚙️) ➔ Developer Settings ➔ Change Network ➔ Select 'Solana Devnet'.";
     }
 
-    if (errorStr.includes("insufficient lamports") || errorStr.includes("insufficient funds") || errorStr.includes("0x1")) {
-        return "Insufficient SOL balance in your wallet to cover the trade amount and gas fees.";
+    if (isInsufficientBalanceError(err)) {
+        openInsufficientBalanceModal({
+            reason: err?.message || "Insufficient SOL balance in your wallet.",
+        });
+        return "Insufficient SOL balance in your wallet to cover the transaction amount and gas fees.";
     }
 
     if (err?.logs && Array.isArray(err.logs) && err.logs.length > 0) {

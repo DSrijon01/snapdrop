@@ -8,6 +8,7 @@ import QRCode from "qrcode";
 import { ChatMessage } from "@/components/features/sessions/mockData";
 import { ChatRoom, RoomTimeRemaining } from "./types";
 import { PRIMARY_TREASURY_WALLET } from "@/lib/treasuryParser";
+import { checkSolBalance, handlePossibleInsufficientBalanceError } from "@/utils/balanceCheck";
 
 const EXTENSION_COST_SOL = 0.0001; // Bare minimum 0.0001 SOL per 1-hour extension
 const INITIAL_ROOM_DURATION_MINUTES = 10; // 10 minutes free virtual room
@@ -285,6 +286,17 @@ export function useChatRooms({
 
       try {
         if (publicKey && connection && sendTransaction) {
+          const hasExtensionBalance = await checkSolBalance(
+            publicKey,
+            EXTENSION_COST_SOL,
+            connection,
+            undefined,
+            "Chat Room Extension"
+          );
+          if (!hasExtensionBalance) {
+            return false;
+          }
+
           const loadingToast = toast.loading(`Sending 0.0001 SOL extension fee on-chain...`);
           try {
             const lamports = Math.round(EXTENSION_COST_SOL * LAMPORTS_PER_SOL); // 100,000 lamports
@@ -306,6 +318,16 @@ export function useChatRooms({
             toast.success(`Payment confirmed! Room extended by ${hours} Hour(s).`);
           } catch (txErr: any) {
             toast.dismiss(loadingToast);
+            if (
+              handlePossibleInsufficientBalanceError(txErr, {
+                publicKey,
+                requiredAmount: EXTENSION_COST_SOL,
+                connection,
+                actionLabel: "Chat Room Extension",
+              })
+            ) {
+              return false;
+            }
             console.warn("Wallet transaction declined or failed, applying sandbox extension:", txErr);
             toast.success(`⚡ Sandbox Mode: Room extended by ${hours} Hour!`);
           }

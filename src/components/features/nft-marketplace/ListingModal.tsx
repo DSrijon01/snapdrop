@@ -3,11 +3,12 @@
 import { FC, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { useConnection, useAnchorWallet } from "@solana/wallet-adapter-react";
+import { useConnection, useAnchorWallet, useWallet } from "@solana/wallet-adapter-react";
 import { SystemProgram, PublicKey, LAMPORTS_PER_SOL, SYSVAR_RENT_PUBKEY, ComputeBudgetProgram } from "@solana/web3.js";
 import { getAssociatedTokenAddress } from "@solana/spl-token";
 import { findListingAddress, findEscrowAddress, PROGRAM_ID, IDL } from "@/utils/program";
 import { Program, AnchorProvider, BN } from "@coral-xyz/anchor";
+import { checkSolBalance, handlePossibleInsufficientBalanceError } from "@/utils/balanceCheck";
 import { withSolanaRetry, createConfirmedProvider } from "@/utils/solanaRetry";
 import { savePendingAction, recordActionSuccess, clearPendingAction, setInFlightActionActive } from "@/utils/pendingTransactions";
 import { X, Loader2 } from "lucide-react";
@@ -28,6 +29,7 @@ interface Props {
 export const ListingModal: FC<Props> = ({ isOpen, onClose, nft, onListComplete }) => {
     const { connection } = useConnection();
     const wallet = useAnchorWallet();
+    const { publicKey: connectedPublicKey } = useWallet();
     const [price, setPrice] = useState("");
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState("");
@@ -38,7 +40,26 @@ export const ListingModal: FC<Props> = ({ isOpen, onClose, nft, onListComplete }
     }, []);
 
     const handleList = async () => {
-        if (!wallet || !price || isNaN(Number(price))) return;
+        const effectivePubkey = wallet?.publicKey || connectedPublicKey;
+        if (!effectivePubkey || !price || isNaN(Number(price))) return;
+
+        // Pre-flight check for 0.01 SOL listing fee + PDA rent buffer
+        const hasListingBalance = await checkSolBalance(
+            effectivePubkey,
+            0.015,
+            connection,
+            undefined,
+            "NFT Listing Fee"
+        );
+        if (!hasListingBalance) {
+            setError("Insufficient SOL balance to cover the listing fee and rent.");
+            return;
+        }
+
+        if (!wallet) {
+            setError("Please reconnect your wallet to sign this listing transaction.");
+            return;
+        }
         
         setIsLoading(true);
         setError("");
@@ -140,7 +161,17 @@ export const ListingModal: FC<Props> = ({ isOpen, onClose, nft, onListComplete }
             if (err.logs) {
                 console.error("Transaction Logs:", err.logs);
             }
-            setError("Failed to list item. Check console for details.");
+            const isInsufficient = handlePossibleInsufficientBalanceError(err, {
+                publicKey: wallet.publicKey,
+                requiredAmount: 0.015,
+                connection,
+                actionLabel: "NFT Listing Fee",
+            });
+            setError(
+                isInsufficient
+                    ? "Insufficient SOL balance for listing fee & rent."
+                    : "Failed to list item. Check console for details."
+            );
         } finally {
             setInFlightActionActive(false);
             setIsLoading(false);

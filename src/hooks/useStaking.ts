@@ -13,6 +13,7 @@ import { Program, AnchorProvider, BN } from "@coral-xyz/anchor";
 import { getAssociatedTokenAddress, createAssociatedTokenAccountInstruction, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import toast from "react-hot-toast";
 import { savePendingAction, clearPendingAction } from "@/utils/pendingTransactions";
+import { openInsufficientBalanceModal, handlePossibleInsufficientBalanceError } from "@/utils/balanceCheck";
 
 // Use the IDL from src directory which is tracked by git
 import { SnblStaking } from "../types/snbl_staking";
@@ -182,7 +183,15 @@ export function useStaking() {
       let currentBalance = await connection.getBalance(publicKey);
 
       if (currentBalance < amountLamports + 10000000) {
-        toast.error("Insufficient SOL balance to stake (plus fees).");
+        openInsufficientBalanceModal({
+          publicKey,
+          walletAddress: publicKey.toBase58(),
+          currentBalance: currentBalance / 1e9,
+          requiredAmount: (amountLamports + 10_000_000) / 1e9,
+          connection,
+          onSuccess: refreshData,
+          actionLabel: "Liquid SOL Staking",
+        });
         setLoading(false);
         return;
       }
@@ -225,7 +234,16 @@ export function useStaking() {
       toast.success("Successfully Staked! Received ssSOL.");
       refreshData();
     } catch (error: any) {
-      toast.error(`Stake failed: ${error.message}`);
+      const isInsufficient = handlePossibleInsufficientBalanceError(error, {
+        publicKey,
+        requiredAmount: (amountLamports + 10_000_000) / 1e9,
+        connection,
+        onSuccess: refreshData,
+        actionLabel: "Liquid SOL Staking",
+      });
+      if (!isInsufficient) {
+        toast.error(`Stake failed: ${error.message}`);
+      }
       console.error("Stake error detail:", error);
     } finally {
       setLoading(false);
@@ -272,7 +290,15 @@ export function useStaking() {
       toast.success("Unstaked successfully! Received Native SOL.");
       refreshData();
     } catch (error: any) {
-      toast.error(`Unstake failed: ${error.message}`);
+      const isInsufficient = handlePossibleInsufficientBalanceError(error, {
+        publicKey,
+        connection,
+        onSuccess: refreshData,
+        actionLabel: "Liquid SOL Unstaking",
+      });
+      if (!isInsufficient) {
+        toast.error(`Unstake failed: ${error.message}`);
+      }
       console.error("Unstake error detail:", error);
     } finally {
       setLoading(false);
@@ -309,7 +335,16 @@ export function useStaking() {
       toast.success("Rewards Deposited! ssSOL value increased.");
       refreshData();
     } catch (error: any) {
-      toast.error(`Deposit failed: ${error.message}`);
+      const isInsufficient = handlePossibleInsufficientBalanceError(error, {
+        publicKey,
+        requiredAmount: amountLamports / 1e9,
+        connection,
+        onSuccess: refreshData,
+        actionLabel: "Deposit Staking Rewards",
+      });
+      if (!isInsufficient) {
+        toast.error(`Deposit failed: ${error.message}`);
+      }
       console.error("Deposit error detail:", error);
     } finally {
       setLoading(false);

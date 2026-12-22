@@ -7,7 +7,7 @@ import { BN } from "@coral-xyz/anchor";
 import { LAMPORTS_PER_SOL } from "@solana/web3.js";
 import toast from "react-hot-toast";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
-import { checkSolBalance } from "@/utils/balanceCheck";
+import { checkSolBalance, handlePossibleInsufficientBalanceError } from "@/utils/balanceCheck";
 import { savePendingAction, recordActionSuccess, clearPendingAction, setInFlightActionActive } from "@/utils/pendingTransactions";
 
 interface CompanyDetailModalProps {
@@ -69,7 +69,13 @@ export const CompanyDetailModal: FC<CompanyDetailModalProps> = ({ isOpen, onClos
     const handleBuy = async () => {
         if (!curve || !publicKey) return;
 
-        const isBalanceOk = await checkSolBalance(publicKey, estimatedCost, connection);
+        const isBalanceOk = await checkSolBalance(
+            publicKey,
+            estimatedCost,
+            connection,
+            undefined,
+            "Token Launchpad Purchase"
+        );
         if (!isBalanceOk) return;
 
         setIsBuying(true);
@@ -122,7 +128,15 @@ export const CompanyDetailModal: FC<CompanyDetailModalProps> = ({ isOpen, onClos
              onClose();
         } catch (error: any) {
             console.error("Purchase failed", error);
-            toast.error(`Purchase failed: ${error.message || error}`);
+            const isInsufficient = handlePossibleInsufficientBalanceError(error, {
+                publicKey,
+                requiredAmount: estimatedCost,
+                connection,
+                actionLabel: "Token Launchpad Purchase",
+            });
+            if (!isInsufficient) {
+                toast.error(`Purchase failed: ${error.message || error}`);
+            }
         } finally {
             setInFlightActionActive(false);
             setIsBuying(false);

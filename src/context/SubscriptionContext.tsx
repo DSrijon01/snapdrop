@@ -5,7 +5,7 @@ import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { SystemProgram, Transaction, PublicKey, ComputeBudgetProgram } from "@solana/web3.js";
 import toast from "react-hot-toast";
 import bs58 from "bs58";
-import { checkSolBalance } from "@/utils/balanceCheck";
+import { checkSolBalance, handlePossibleInsufficientBalanceError } from "@/utils/balanceCheck";
 import { withSolanaRetry, confirmTransactionRobust } from "@/utils/solanaRetry";
 import { savePendingAction, resumePendingTransactions } from "@/utils/pendingTransactions";
 import { PhantomMobileWalletName } from "@/lib/wallet/PhantomMobileWalletAdapter";
@@ -489,10 +489,16 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
     }
 
     // Real Solana transaction flow
-    const isBalanceOk = await checkSolBalance(userPubkey, selectedPlan.priceSol, connection, () => {
-      // Re-trigger load to sync local state balances
-      loadSubscriptions();
-    });
+    const isBalanceOk = await checkSolBalance(
+      userPubkey,
+      selectedPlan.priceSol,
+      connection,
+      () => {
+        // Re-trigger load to sync local state balances
+        loadSubscriptions();
+      },
+      `${MODULE_NAMES[moduleId]} Subscription`
+    );
     if (!isBalanceOk) return false;
 
     isSubscribingRef.current = true;
@@ -634,7 +640,16 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
         return true;
       }
 
-      toast.error(error.message || "Transaction failed or rejected by user.");
+      const isInsufficient = handlePossibleInsufficientBalanceError(error, {
+        publicKey: userPubkey,
+        requiredAmount: selectedPlan.priceSol,
+        connection,
+        onSuccess: loadSubscriptions,
+        actionLabel: `${MODULE_NAMES[moduleId]} Subscription`,
+      });
+      if (!isInsufficient) {
+        toast.error(error.message || "Transaction failed or rejected by user.");
+      }
       return false;
     } finally {
       isSubscribingRef.current = false;

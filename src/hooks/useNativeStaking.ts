@@ -10,6 +10,7 @@ import {
 } from "@solana/web3.js";
 import toast from "react-hot-toast";
 import { withSolanaRetry, confirmTransactionRobust } from "@/utils/solanaRetry";
+import { openInsufficientBalanceModal, handlePossibleInsufficientBalanceError } from "@/utils/balanceCheck";
 import { savePendingAction, clearPendingAction } from "@/utils/pendingTransactions";
 import { PhantomMobileWalletName } from "@/lib/wallet/PhantomMobileWalletAdapter";
 import { isStandaloneApp } from "@/utils/isStandaloneApp";
@@ -269,9 +270,15 @@ export function useNativeStaking() {
     const totalRequiredLamports = lamportsToStake + rentExemptReserve;
 
     if (solBalance < totalRequiredLamports) {
-      toast.error(
-        `Insufficient SOL balance. You need ${(totalRequiredLamports / LAMPORTS_PER_SOL).toFixed(4)} SOL (including rent-exempt reserve).`
-      );
+      openInsufficientBalanceModal({
+        publicKey,
+        walletAddress: publicKey.toBase58(),
+        currentBalance: solBalance / LAMPORTS_PER_SOL,
+        requiredAmount: totalRequiredLamports / LAMPORTS_PER_SOL,
+        connection,
+        onSuccess: fetchUserData,
+        actionLabel: "Native SOL Staking",
+      });
       return;
     }
 
@@ -357,7 +364,18 @@ export function useNativeStaking() {
       await fetchGlobalData();
     } catch (err: any) {
       console.error("Delegate stake error:", err);
-      toast.error(`Delegation failed: ${err.message || "Unknown error"}`, { id: toastId });
+      const isInsufficient = handlePossibleInsufficientBalanceError(err, {
+        publicKey,
+        requiredAmount: totalRequiredLamports / LAMPORTS_PER_SOL,
+        connection,
+        onSuccess: fetchUserData,
+        actionLabel: "Native SOL Staking",
+      });
+      if (isInsufficient) {
+        toast.dismiss(toastId);
+      } else {
+        toast.error(`Delegation failed: ${err.message || "Unknown error"}`, { id: toastId });
+      }
     } finally {
       setActionLoading(false);
     }
@@ -445,16 +463,26 @@ export function useNativeStaking() {
       await fetchUserData();
     } catch (err: any) {
       console.error("Deactivate error:", err);
-      const errStr = (err?.message || "").toLowerCase();
-      if (errStr.includes("already deactivated") || errStr.includes("0x2")) {
-        toast.error("Stake account is already cooling down and waiting for epoch end.", { id: toastId });
-      } else if (errStr.includes("unexpected error") || errStr.includes("simulation failed") || errStr.includes("0x0")) {
-        toast.error(
-          `Deactivation rejected by Solana: stake is warming up in Epoch #${epochInfo?.epoch || ""}. Please wait until the next epoch boundary.`,
-          { id: toastId, duration: 6000 }
-        );
+      const isInsufficient = handlePossibleInsufficientBalanceError(err, {
+        publicKey,
+        connection,
+        onSuccess: fetchUserData,
+        actionLabel: "Deactivate Native Stake",
+      });
+      if (isInsufficient) {
+        toast.dismiss(toastId);
       } else {
-        toast.error(`Deactivation failed: ${err.message || "Unknown error"}`, { id: toastId });
+        const errStr = (err?.message || "").toLowerCase();
+        if (errStr.includes("already deactivated") || errStr.includes("0x2")) {
+          toast.error("Stake account is already cooling down and waiting for epoch end.", { id: toastId });
+        } else if (errStr.includes("unexpected error") || errStr.includes("simulation failed") || errStr.includes("0x0")) {
+          toast.error(
+            `Deactivation rejected by Solana: stake is warming up in Epoch #${epochInfo?.epoch || ""}. Please wait until the next epoch boundary.`,
+            { id: toastId, duration: 6000 }
+          );
+        } else {
+          toast.error(`Deactivation failed: ${err.message || "Unknown error"}`, { id: toastId });
+        }
       }
     } finally {
       setActionLoading(false);
@@ -527,7 +555,17 @@ export function useNativeStaking() {
       await fetchUserData();
     } catch (err: any) {
       console.error("Withdraw error:", err);
-      toast.error(`Withdrawal failed: ${err.message || "Unknown error"}`, { id: toastId });
+      const isInsufficient = handlePossibleInsufficientBalanceError(err, {
+        publicKey,
+        connection,
+        onSuccess: fetchUserData,
+        actionLabel: "Withdraw Native Stake",
+      });
+      if (isInsufficient) {
+        toast.dismiss(toastId);
+      } else {
+        toast.error(`Withdrawal failed: ${err.message || "Unknown error"}`, { id: toastId });
+      }
     } finally {
       setActionLoading(false);
     }

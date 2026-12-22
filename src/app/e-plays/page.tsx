@@ -8,7 +8,7 @@ import { Program, AnchorProvider, Idl, BN } from '@coral-xyz/anchor';
 import { PublicKey, SystemProgram, Transaction, ComputeBudgetProgram } from '@solana/web3.js';
 import { TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync, createAssociatedTokenAccountIdempotentInstruction } from '@solana/spl-token';
 import { createConfirmedProvider, withSolanaRetry, parseSolanaErrorMessage } from '@/utils/solanaRetry';
-import { checkSolBalance } from '@/utils/balanceCheck';
+import { checkSolBalance, handlePossibleInsufficientBalanceError } from '@/utils/balanceCheck';
 import { savePendingAction, recordActionSuccess, clearPendingAction, setInFlightActionActive, isInFlightActionActive, resumePendingTransactions } from '@/utils/pendingTransactions';
 import idl from '@/idl/e_plays.json';
 import toast from 'react-hot-toast';
@@ -481,7 +481,7 @@ export default function EPlaysPage() {
   };
 
   const handlePlaceOrder = async () => {
-    if (!publicKey || (!anchorWallet && !isDemo)) {
+    if (!publicKey) {
         setTxStatus({ type: 'error', message: 'Please connect your wallet first.' });
         return;
     }
@@ -494,16 +494,27 @@ export default function EPlaysPage() {
     }
 
     if (!isDemo && publicKey) {
-      const hasBalance = await checkSolBalance(publicKey, amountNum, connection, () => {
-        fetchUserSolBalance();
-      });
+      const hasBalance = await checkSolBalance(
+        publicKey,
+        amountNum,
+        connection,
+        () => {
+          fetchUserSolBalance();
+        },
+        "Prediction Market Order"
+      );
       if (!hasBalance) {
         setTxStatus({ 
           type: 'error', 
-          message: `Insufficient SOL balance. You need at least ${amountNum.toFixed(2)} SOL. Request devnet SOL from the prompt to proceed.` 
+          message: `Insufficient SOL balance. You need at least ${amountNum.toFixed(2)} SOL. Get free Devnet SOL from the popup to proceed.` 
         });
         return;
       }
+    }
+
+    if (!anchorWallet && !isDemo) {
+      setTxStatus({ type: 'error', message: 'Please reconnect your wallet to sign this order.' });
+      return;
     }
 
     if (isDemo) {
@@ -653,12 +664,19 @@ export default function EPlaysPage() {
     } catch (error: any) {
         console.error("SOL Trade failed:", error);
         clearPendingAction();
+        const isInsufficient = handlePossibleInsufficientBalanceError(error, {
+          publicKey,
+          requiredAmount: amountNum,
+          connection,
+          onSuccess: fetchUserSolBalance,
+          actionLabel: "Prediction Market Order",
+        });
         const friendlyMessage = parseSolanaErrorMessage(error);
         const isCancel = friendlyMessage.includes("cancelled") || friendlyMessage.includes("canceled");
         setTxStatus({ type: 'error', message: friendlyMessage });
         if (isCancel) {
           toast("Order cancelled in wallet", { icon: "ℹ️", duration: 3000 });
-        } else {
+        } else if (!isInsufficient) {
           toast.error(friendlyMessage, { duration: 6000 });
         }
     } finally {
@@ -780,8 +798,16 @@ export default function EPlaysPage() {
     } catch (e: any) {
       console.error("Claim winnings failed:", e);
       clearPendingAction();
+      const isInsufficient = handlePossibleInsufficientBalanceError(e, {
+        publicKey,
+        connection,
+        onSuccess: fetchUserSolBalance,
+        actionLabel: "Claim Prediction Winnings",
+      });
       const friendlyMessage = parseSolanaErrorMessage(e);
-      toast.error(friendlyMessage, { duration: 6000 });
+      if (!isInsufficient) {
+        toast.error(friendlyMessage, { duration: 6000 });
+      }
     } finally {
       setIsSubmitting(false);
       setInFlightActionActive(false);
