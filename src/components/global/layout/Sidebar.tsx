@@ -9,6 +9,8 @@ import { UserAvatar } from "@/components/global/layout/UserAvatar";
 import { useSubscription } from "@/context/SubscriptionContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { TranslationKey } from "@/lib/i18n/translations";
+import { AnimatedNavTabSurface } from "@/components/global/nav-effects/AnimatedNavTabSurface";
+import { MODULE_NAV_MOTIFS, NavTabMotifId } from "@/components/global/nav-effects/navTabThemes";
 
 const NAV_ITEMS: Array<{ labelKey: TranslationKey; href: string; moduleId: string; icon: any }> = [
   { labelKey: "nav.marketData", href: "/market-data", moduleId: "market-data", icon: LineChart },
@@ -58,32 +60,46 @@ export function Sidebar() {
             const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
             const Icon = item.icon;
             const isSubscribed = item.moduleId ? hasAccess(item.moduleId) : false;
+            const motif: NavTabMotifId = MODULE_NAV_MOTIFS[item.moduleId] ?? "chart";
 
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 onClick={() => setIsOpen(false)}
-                className={`flex items-center justify-between px-4 py-3 rounded-lg transition-all duration-200 group/item relative ${
+                className={`flex items-center justify-between px-4 py-3 rounded-xl transition-all duration-200 group/item relative overflow-hidden ${
                   isActive
-                    ? "bg-primary/10 text-primary font-bold shadow-[inset_4px_0_0_0_var(--brand-color)] md:shadow-[inset_4px_0_0_0_oklch(var(--primary))]"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                    ? "text-primary font-bold"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="relative shrink-0">
-                    <Icon size={20} className={`${isActive ? "text-primary" : "text-muted-foreground group-hover/item:text-foreground transition-colors"}`} />
+                <AnimatedNavTabSurface
+                  motif={motif}
+                  isActive={isActive}
+                  variant="sidebar"
+                />
+
+                <div className="relative z-10 flex items-center gap-3 min-w-0">
+                  <div className="relative shrink-0 transition-transform duration-200 ease-out group-hover/item:scale-110 group-hover/item:-rotate-3">
+                    <Icon
+                      size={20}
+                      className={`transition-colors duration-200 ${
+                        isActive
+                          ? "text-primary"
+                          : "text-muted-foreground group-hover/item:text-primary"
+                      }`}
+                    />
                     {isSubscribed && (
                       <span className="md:group-hover:hidden absolute -top-1 -right-1 w-2 h-2 rounded-full bg-primary ring-2 ring-background animate-pulse" />
                     )}
                   </div>
-                  <span className="md:opacity-0 md:w-0 md:group-hover:opacity-100 md:group-hover:w-auto overflow-hidden text-sm uppercase tracking-wide font-display whitespace-nowrap transition-all duration-300">
+                  <span className="md:opacity-0 md:w-0 md:group-hover:opacity-100 md:group-hover:w-auto overflow-hidden text-sm uppercase tracking-wide font-display whitespace-nowrap transition-all duration-300 group-hover/item:translate-x-0.5">
                     {t(item.labelKey)}
                   </span>
                 </div>
 
                 {isSubscribed && (
-                  <span className="md:opacity-0 md:w-0 md:group-hover:opacity-100 md:group-hover:w-auto overflow-hidden transition-all duration-300 px-2 py-0.5 rounded-md bg-primary text-primary-foreground text-[9px] font-mono font-black tracking-wider uppercase shadow-sm shrink-0 ml-1">
+                  <span className="relative z-10 md:opacity-0 md:w-0 md:group-hover:opacity-100 md:group-hover:w-auto overflow-hidden transition-all duration-300 px-2 py-0.5 rounded-md bg-primary text-primary-foreground text-[9px] font-mono font-black tracking-wider uppercase shadow-sm shrink-0 ml-1">
                     {t("sub.pro")}
                   </span>
                 )}
@@ -97,10 +113,15 @@ export function Sidebar() {
           <Link
             href="/trade"
             onClick={() => setIsOpen(false)}
-            className="flex items-center gap-3 justify-center md:justify-start px-4 py-3 bg-primary/10 hover:bg-primary border border-primary/20 hover:border-primary text-primary hover:text-primary-foreground rounded-xl transition-all duration-300 shadow-[0_0_15px_rgba(var(--primary),0.1)] hover:shadow-[0_0_20px_rgba(var(--primary),0.4)] group/btn"
+            className="relative overflow-hidden flex items-center gap-3 justify-center md:justify-start px-4 py-3 bg-primary/10 hover:bg-primary border border-primary/20 hover:border-primary text-primary hover:text-primary-foreground rounded-xl transition-all duration-300 shadow-[0_0_15px_rgba(var(--primary),0.1)] hover:shadow-[0_0_20px_rgba(var(--primary),0.4)] group/btn group/item"
           >
-            <Rocket size={20} className="shrink-0 transition-transform group-hover/btn:-translate-y-1 group-hover/btn:scale-110" />
-            <span className="md:opacity-0 md:w-0 md:group-hover:opacity-100 md:group-hover:w-auto overflow-hidden font-display font-black uppercase tracking-widest whitespace-nowrap transition-all duration-300">
+            <AnimatedNavTabSurface
+              motif="rocket"
+              isActive={pathname === "/trade"}
+              variant="sidebar"
+            />
+            <Rocket size={20} className="relative z-10 shrink-0 transition-transform duration-200 group-hover/btn:-translate-y-1 group-hover/btn:scale-110" />
+            <span className="relative z-10 md:opacity-0 md:w-0 md:group-hover:opacity-100 md:group-hover:w-auto overflow-hidden font-display font-black uppercase tracking-widest whitespace-nowrap transition-all duration-300">
               {t("nav.tradeExclaim")}
             </span>
           </Link>

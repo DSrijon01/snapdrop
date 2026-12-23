@@ -34,6 +34,8 @@ import { useTheme } from "@/components/global/theme-logo/ThemeProvider";
 import { TranslationKey } from "@/lib/i18n/translations";
 import { SolanaLogo } from "@/components/global/theme-logo/SolanaLogo";
 import { MobileIdentityStreakCard } from "@/components/responsive/MobileIdentityStreakCard";
+import { AnimatedNavTabSurface } from "@/components/global/nav-effects/AnimatedNavTabSurface";
+import { MODULE_NAV_MOTIFS, NavTabMotifId } from "@/components/global/nav-effects/navTabThemes";
 import { getStoredPhantomSession } from "@/lib/wallet/phantomDeeplink";
 import toast from "react-hot-toast";
 
@@ -229,9 +231,15 @@ export function MobileNavDock() {
                 {isActive && (
                   <motion.div
                     layoutId="activeDockTab"
-                    className="absolute inset-0 bg-primary/15 rounded-xl border border-primary/25"
+                    className="absolute inset-0 bg-primary/12 rounded-xl border border-primary/30 overflow-hidden"
                     transition={{ type: "spring", stiffness: 450, damping: 35 }}
-                  />
+                  >
+                    <AnimatedNavTabSurface
+                      motif="bolt"
+                      isActive
+                      variant="mobile-dock"
+                    />
+                  </motion.div>
                 )}
 
                 <div className="relative">
@@ -262,7 +270,13 @@ export function MobileNavDock() {
             className="relative flex flex-col items-center justify-center min-w-[56px] min-h-[48px] py-1 px-2 rounded-xl transition-all duration-200 select-none touch-manipulation group active:scale-95 text-muted-foreground hover:text-foreground"
           >
             {isMenuOpen && (
-              <div className="absolute inset-0 bg-primary/15 rounded-xl border border-primary/25" />
+              <div className="absolute inset-0 bg-primary/12 rounded-xl border border-primary/30 overflow-hidden">
+                <AnimatedNavTabSurface
+                  motif="bolt"
+                  isActive
+                  variant="mobile-dock"
+                />
+              </div>
             )}
             <div className="relative">
               {isMenuOpen ? (
@@ -360,30 +374,38 @@ export function MobileNavDock() {
                     {t("nav.featuresTools")}
                   </h4>
                   <div className={`grid grid-cols-1 ${isCompactViewport ? "gap-1.5" : "gap-2"}`}>
-                    {SECONDARY_MODULES.map((item) => {
+                    {SECONDARY_MODULES.map((item, idx) => {
                       const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
                       const Icon = item.icon;
                       const isSubscribed = item.moduleId ? hasAccess(item.moduleId) : false;
+                      const motif: NavTabMotifId = MODULE_NAV_MOTIFS[item.moduleId] ?? "chart";
 
                       return (
                         <Link
                           key={item.href}
                           href={item.href}
                           onClick={(e) => handleMobileNavigate(e, item.href)}
-                          className={`group flex items-center justify-between rounded-xl border transition-all touch-manipulation active:scale-[0.98] ${
+                          className={`group/item relative overflow-hidden flex items-center justify-between rounded-xl border transition-all touch-manipulation active:scale-[0.985] ${
                             isCompactViewport ? "py-2 px-2.5" : "p-3"
                           } ${
                             isActive
-                              ? "bg-primary/10 dark:bg-primary/15 border-primary/40 dark:border-primary/50 text-primary font-bold shadow-sm"
-                              : "bg-muted/30 dark:bg-secondary/35 hover:bg-muted/70 dark:hover:bg-secondary/65 border-border dark:border-border/80 text-foreground"
+                              ? "border-primary/40 dark:border-primary/50 text-primary font-bold shadow-sm"
+                              : "bg-muted/25 dark:bg-secondary/35 border-border dark:border-border/80 text-foreground"
                           }`}
                         >
-                          <div className="flex items-center gap-3 min-w-0">
+                          <AnimatedNavTabSurface
+                            motif={motif}
+                            isActive={isActive}
+                            variant="mobile-card"
+                            entranceDelayMs={idx * 65}
+                          />
+
+                          <div className="relative z-10 flex items-center gap-3 min-w-0">
                             <div
-                              className={`p-2 rounded-lg border shrink-0 transition-colors ${
+                              className={`p-2 rounded-lg border shrink-0 transition-all duration-200 group-active/item:scale-105 ${
                                 isActive
                                   ? "bg-primary/15 dark:bg-primary/20 border-primary/30 text-primary"
-                                  : "bg-background dark:bg-background/60 border-border dark:border-border/80 text-muted-foreground group-hover:text-foreground"
+                                  : "bg-background/90 dark:bg-background/70 border-border dark:border-border/80 text-muted-foreground group-hover/item:text-primary group-active/item:text-primary"
                               }`}
                             >
                               <Icon size={18} />
@@ -403,10 +425,10 @@ export function MobileNavDock() {
                             </div>
                           </div>
                           <div
-                            className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ml-2 border transition-all ${
+                            className={`relative z-10 w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ml-2 border transition-all ${
                               isActive
                                 ? "bg-primary/15 dark:bg-primary/20 border-primary/40 text-primary"
-                                : "bg-primary/10 dark:bg-white/5 border-primary/25 dark:border-white/10 text-primary dark:text-muted-foreground dark:group-hover:text-foreground group-hover:translate-x-0.5"
+                                : "bg-background/80 dark:bg-white/5 border-primary/25 dark:border-white/10 text-primary dark:text-muted-foreground dark:group-hover/item:text-foreground group-hover/item:translate-x-0.5"
                             }`}
                           >
                             <ArrowRight size={14} />
@@ -420,10 +442,16 @@ export function MobileNavDock() {
                       <Link
                         href="/one-click-launch"
                         onClick={(e) => handleMobileNavigate(e, "/one-click-launch")}
-                        className="group flex items-center justify-between p-3 rounded-xl border border-destructive/40 bg-destructive/10 dark:bg-destructive/15 text-destructive transition-all touch-manipulation active:scale-[0.98]"
+                        className="group/item relative overflow-hidden flex items-center justify-between p-3 rounded-xl border border-destructive/40 bg-destructive/10 dark:bg-destructive/15 text-destructive transition-all touch-manipulation active:scale-[0.985]"
                       >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="p-2 rounded-lg bg-background dark:bg-background/60 border border-destructive/30 shrink-0">
+                        <AnimatedNavTabSurface
+                          motif="shield"
+                          isActive={pathname === "/one-click-launch"}
+                          variant="mobile-card"
+                          entranceDelayMs={SECONDARY_MODULES.length * 65}
+                        />
+                        <div className="relative z-10 flex items-center gap-3 min-w-0">
+                          <div className="p-2 rounded-lg bg-background/90 dark:bg-background/60 border border-destructive/30 shrink-0">
                             <ShieldCheck size={18} />
                           </div>
                           <div className="min-w-0">
@@ -433,7 +461,7 @@ export function MobileNavDock() {
                             <p className="text-[10px] text-destructive/80 truncate">{t("nav.desc.launch")}</p>
                           </div>
                         </div>
-                        <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ml-2 bg-destructive/15 border border-destructive/30 text-destructive group-hover:translate-x-0.5 transition-transform">
+                        <div className="relative z-10 w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ml-2 bg-destructive/15 border border-destructive/30 text-destructive group-hover/item:translate-x-0.5 transition-transform">
                           <ArrowRight size={14} />
                         </div>
                       </Link>

@@ -236,4 +236,107 @@
   }
 }
 
+/* ============================================================
+   Discord-Inspired Nav Tab Hover & Active FX (GPU-Only)
+   ============================================================ */
+@keyframes ss-tab-sheen-glide {
+  0% {
+    transform: translate3d(-10%, 0, 0) skewX(-16deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  82% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(265%, 0, 0) skewX(-16deg);
+    opacity: 0;
+  }
+}
+
+@keyframes ss-tab-motif-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-4px, -1.5px, 0);
+  }
+}
+
+@keyframes ss-tab-spark-twinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.25);
+  }
+}
+
+@keyframes ss-tab-pulse-dot {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.ss-tab-sheen-hover {
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.group\/item:hover .ss-tab-sheen-hover,
+.group\/item:focus-visible .ss-tab-sheen-hover {
+  animation: ss-tab-sheen-glide 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ss-tab-sheen-entrance {
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: ss-tab-sheen-glide 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.group\/item:hover .ss-tab-motif-float,
+.ss-tab-motif-float {
+  will-change: transform;
+  animation: ss-tab-motif-drift 5.5s ease-in-out infinite;
+}
+
+.ss-tab-spark {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ss-tab-spark-twinkle 2.8s ease-in-out infinite;
+}
+
+.ss-tab-spark-delayed {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ss-tab-spark-twinkle 3.4s ease-in-out 1.1s infinite;
+}
+
+.ss-tab-pulse-dot {
+  animation: ss-tab-pulse-dot 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ss-tab-sheen-hover,
+  .ss-tab-sheen-entrance,
+  .ss-tab-motif-float,
+  .ss-tab-spark,
+  .ss-tab-spark-delayed,
+  .ss-tab-pulse-dot {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+
 
