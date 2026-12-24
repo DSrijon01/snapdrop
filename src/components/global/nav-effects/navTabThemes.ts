@@ -34,12 +34,19 @@ export interface NavTabThemeTokens {
   iconGlow: string;
   /** Top-edge highlight gradient for mobile bottom dock active pill */
   dockTopLine: string;
+  /** Atmospheric resting gradient used when a Pro tab is unlocked */
+  restingGradient?: string;
+  /** Atmospheric resting border used when a Pro tab is unlocked */
+  restingBorder?: string;
+  /** Subtle ambient outer glow shadow for unlocked Pro tabs */
+  ambientShadow?: string;
+  /** Secondary atmospheric ray/grid stroke color for Pro graphic backdrop */
+  atmosphereStroke?: string;
 }
 
 /**
  * Declarative theme tokens for Discord-inspired animated nav tabs.
- * Currently driven by Street Sync's Light (Supreme Red) & Dark (OpenSea Blue) themes.
- * Structured so per-module or level-unlocked skins can override individual entries cleanly later.
+ * Strictly follows Street Sync's Light (Supreme Red & White) and Dark (OpenSea Blue & Dark) themes.
  */
 export const NAV_TAB_THEMES: Record<NavThemeMode, NavTabThemeTokens> = {
   light: {
@@ -79,6 +86,62 @@ export const NAV_TAB_THEMES: Record<NavThemeMode, NavTabThemeTokens> = {
     iconGlow: "drop-shadow(0 0 8px rgba(56, 189, 248, 0.55))",
     dockTopLine:
       "linear-gradient(90deg, transparent 10%, #38bdf8 50%, transparent 90%)",
+  },
+};
+
+/**
+ * Rich Atmospheric Pro Tab Ambiance — 100% cohesive within Red & White (Light)
+ * and Blue & Dark (Dark), replacing the PRO pill with a full elevated banner,
+ * crisp white typography, luminous layered vector graphics, and subtle energy rays.
+ */
+export const NAV_TAB_PRO_THEMES: Record<NavThemeMode, NavTabThemeTokens> = {
+  light: {
+    restingGradient:
+      "linear-gradient(100deg, #DA291C 0%, #DA291C 64%, #e52d1f 100%)",
+    hoverGradient:
+      "linear-gradient(100deg, #cf2417 0%, #DA291C 58%, #eb3223 100%)",
+    activeGradient:
+      "linear-gradient(100deg, #cc2216 0%, #DA291C 54%, #eb3223 100%)",
+    radialGlow:
+      "radial-gradient(circle at 86% 50%, rgba(255, 65, 50, 0.34) 0%, rgba(218, 41, 28, 0.14) 48%, transparent 74%)",
+    sheenGradient:
+      "linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.34) 48%, rgba(255, 255, 255, 0.16) 56%, transparent 78%)",
+    restingBorder: "rgba(218, 41, 28, 0.65)",
+    hoverBorder: "rgba(255, 255, 255, 0.35)",
+    activeBorder: "rgba(255, 255, 255, 0.45)",
+    indicatorColor: "#ffffff",
+    indicatorGlow: "0 0 10px rgba(255, 255, 255, 0.85)",
+    motifPrimary: "#ffffff",
+    motifSecondary: "rgba(255, 255, 255, 0.78)",
+    atmosphereStroke: "#ffffff",
+    iconGlow: "drop-shadow(0 0 8px rgba(255, 255, 255, 0.45))",
+    ambientShadow: "0 0 14px rgba(218, 41, 28, 0.45)",
+    dockTopLine:
+      "linear-gradient(90deg, transparent 6%, #DA291C 50%, transparent 94%)",
+  },
+  dark: {
+    restingGradient:
+      "linear-gradient(100deg, #0b2447 0%, #1557a8 56%, #2081e2 100%)",
+    hoverGradient:
+      "linear-gradient(100deg, #0c2b56 0%, #1964bf 50%, #2b94f8 100%)",
+    activeGradient:
+      "linear-gradient(100deg, #0d3061 0%, #1b6cd0 48%, #38bdf8 100%)",
+    radialGlow:
+      "radial-gradient(circle at 86% 50%, rgba(125, 211, 252, 0.46) 0%, rgba(56, 189, 248, 0.20) 46%, transparent 76%)",
+    sheenGradient:
+      "linear-gradient(110deg, transparent 18%, rgba(224, 242, 254, 0.38) 48%, rgba(255, 255, 255, 0.22) 56%, transparent 80%)",
+    restingBorder: "rgba(125, 211, 252, 0.34)",
+    hoverBorder: "rgba(125, 211, 252, 0.58)",
+    activeBorder: "rgba(186, 230, 253, 0.72)",
+    indicatorColor: "#e0f2fe",
+    indicatorGlow: "0 0 14px rgba(125, 211, 252, 0.95)",
+    motifPrimary: "#e0f2fe",
+    motifSecondary: "#7dd3fc",
+    atmosphereStroke: "#bae6fd",
+    iconGlow: "drop-shadow(0 0 10px rgba(125, 211, 252, 0.75))",
+    ambientShadow: "0 4px 20px rgba(32, 129, 226, 0.34)",
+    dockTopLine:
+      "linear-gradient(90deg, transparent 6%, #38bdf8 50%, transparent 94%)",
   },
 };
 

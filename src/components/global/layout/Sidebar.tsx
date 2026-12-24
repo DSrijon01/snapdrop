@@ -8,6 +8,7 @@ import { LineChart, Newspaper, Zap, Terminal, PiggyBank, Activity, Menu, X, Rock
 import { UserAvatar } from "@/components/global/layout/UserAvatar";
 import { useSubscription } from "@/context/SubscriptionContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useTheme } from "@/components/global/theme-logo/ThemeProvider";
 import { TranslationKey } from "@/lib/i18n/translations";
 import { AnimatedNavTabSurface } from "@/components/global/nav-effects/AnimatedNavTabSurface";
 import { MODULE_NAV_MOTIFS, NavTabMotifId } from "@/components/global/nav-effects/navTabThemes";
@@ -28,6 +29,8 @@ export function Sidebar() {
   const { connected, publicKey } = useWallet();
   const { hasAccess } = useSubscription();
   const { t } = useLanguage();
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
 
   const isAdmin = publicKey?.toBase58() === "9CmjZcTQ8iovjbBKYgWyH6iEKFZpqAuyDpsmbQj5nRHu";
 
@@ -68,7 +71,11 @@ export function Sidebar() {
                 href={item.href}
                 onClick={() => setIsOpen(false)}
                 className={`flex items-center justify-between px-4 py-3 rounded-xl transition-all duration-200 group/item relative overflow-hidden ${
-                  isActive
+                  isSubscribed
+                    ? isDark
+                      ? "text-white font-bold shadow-[0_4px_20px_rgba(32,129,226,0.32)]"
+                      : "text-white font-bold shadow-[0_4px_16px_rgba(218,41,28,0.26)]"
+                    : isActive
                     ? "text-primary font-bold"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
@@ -76,6 +83,7 @@ export function Sidebar() {
                 <AnimatedNavTabSurface
                   motif={motif}
                   isActive={isActive}
+                  isPro={isSubscribed}
                   variant="sidebar"
                 />
 
@@ -84,25 +92,25 @@ export function Sidebar() {
                     <Icon
                       size={20}
                       className={`transition-colors duration-200 ${
-                        isActive
+                        isSubscribed
+                          ? "text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.45)]"
+                          : isActive
                           ? "text-primary"
                           : "text-muted-foreground group-hover/item:text-primary"
                       }`}
                     />
                     {isSubscribed && (
-                      <span className="md:group-hover:hidden absolute -top-1 -right-1 w-2 h-2 rounded-full bg-primary ring-2 ring-background animate-pulse" />
+                      <span className="md:group-hover:hidden absolute -top-1 -right-1 w-2 h-2 rounded-full bg-white ring-2 ring-primary/60 animate-pulse" />
                     )}
                   </div>
-                  <span className="md:opacity-0 md:w-0 md:group-hover:opacity-100 md:group-hover:w-auto overflow-hidden text-sm uppercase tracking-wide font-display whitespace-nowrap transition-all duration-300 group-hover/item:translate-x-0.5">
+                  <span
+                    className={`md:opacity-0 md:w-0 md:group-hover:opacity-100 md:group-hover:w-auto overflow-hidden text-sm uppercase tracking-wide font-display whitespace-nowrap transition-all duration-300 group-hover/item:translate-x-0.5 ${
+                      isSubscribed ? "drop-shadow-[0_1px_6px_rgba(0,0,0,0.25)]" : ""
+                    }`}
+                  >
                     {t(item.labelKey)}
                   </span>
                 </div>
-
-                {isSubscribed && (
-                  <span className="relative z-10 md:opacity-0 md:w-0 md:group-hover:opacity-100 md:group-hover:w-auto overflow-hidden transition-all duration-300 px-2 py-0.5 rounded-md bg-primary text-primary-foreground text-[9px] font-mono font-black tracking-wider uppercase shadow-sm shrink-0 ml-1">
-                    {t("sub.pro")}
-                  </span>
-                )}
               </Link>
             );
           })}

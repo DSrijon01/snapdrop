@@ -322,6 +322,35 @@
   animation: ss-tab-spark-twinkle 3.4s ease-in-out 1.1s infinite;
 }
 
+@keyframes ss-tab-pro-ambient-sheen {
+  0%,
+  72% {
+    transform: translate3d(-10%, 0, 0) skewX(-16deg);
+    opacity: 0;
+  }
+  80% {
+    opacity: 0.72;
+  }
+  94% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(265%, 0, 0) skewX(-16deg);
+    opacity: 0;
+  }
+}
+
+.ss-tab-pro-sheen {
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: ss-tab-pro-ambient-sheen 5.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.group\/item:hover .ss-tab-pro-sheen,
+.group\/item:focus-visible .ss-tab-pro-sheen {
+  animation: ss-tab-sheen-glide 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 .ss-tab-pulse-dot {
   animation: ss-tab-pulse-dot 2.2s ease-in-out infinite;
 }
@@ -329,6 +358,7 @@
 @media (prefers-reduced-motion: reduce) {
   .ss-tab-sheen-hover,
   .ss-tab-sheen-entrance,
+  .ss-tab-pro-sheen,
   .ss-tab-motif-float,
   .ss-tab-spark,
   .ss-tab-spark-delayed,

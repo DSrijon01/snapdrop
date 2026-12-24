@@ -42,6 +42,7 @@ import toast from "react-hot-toast";
 interface NavTab {
   labelKey: TranslationKey;
   href: string;
+  moduleId?: string;
   icon: React.ComponentType<{ size?: number; className?: string }>;
   exact?: boolean;
 }
@@ -49,8 +50,8 @@ interface NavTab {
 const PRIMARY_TABS: NavTab[] = [
   { labelKey: "nav.hub", href: "/", icon: LayoutGrid, exact: true },
   { labelKey: "nav.trade", href: "/trade", icon: ArrowLeftRight },
-  { labelKey: "nav.ePlays", href: "/e-plays", icon: Zap },
-  { labelKey: "nav.staking", href: "/snbl", icon: PiggyBank },
+  { labelKey: "nav.ePlays", href: "/e-plays", moduleId: "e-plays", icon: Zap },
+  { labelKey: "nav.staking", href: "/snbl", moduleId: "snbl", icon: PiggyBank },
 ];
 
 const SECONDARY_MODULES: Array<{
@@ -218,6 +219,7 @@ export function MobileNavDock() {
             const isActive = tab.exact 
               ? pathname === tab.href 
               : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+            const isTabPro = tab.moduleId ? hasAccess(tab.moduleId) : false;
             const Icon = tab.icon;
 
             return (
@@ -231,29 +233,45 @@ export function MobileNavDock() {
                 {isActive && (
                   <motion.div
                     layoutId="activeDockTab"
-                    className="absolute inset-0 bg-primary/12 rounded-xl border border-primary/30 overflow-hidden"
+                    className={`absolute inset-0 rounded-xl border overflow-hidden ${
+                      isTabPro
+                        ? "bg-primary/15 border-primary/50"
+                        : "bg-primary/12 border-primary/30"
+                    }`}
                     transition={{ type: "spring", stiffness: 450, damping: 35 }}
                   >
                     <AnimatedNavTabSurface
                       motif="bolt"
                       isActive
+                      isPro={isTabPro}
                       variant="mobile-dock"
                     />
                   </motion.div>
                 )}
 
-                <div className="relative">
+                <div className="relative z-10">
                   <Icon
                     size={20}
                     className={`transition-colors duration-200 ${
-                      isActive ? "text-primary scale-110 drop-shadow-[0_0_8px_rgba(255,24,1,0.5)]" : "text-muted-foreground group-hover:text-foreground"
+                      isActive
+                        ? "text-primary scale-110"
+                        : isTabPro
+                        ? "text-primary/85"
+                        : "text-muted-foreground group-hover:text-foreground"
                     }`}
                   />
+                  {isTabPro && (
+                    <span className="absolute -top-1 -right-1.5 w-2 h-2 rounded-full bg-primary ring-2 ring-background animate-pulse" />
+                  )}
                 </div>
 
                 <span
-                  className={`text-[10px] font-bold tracking-tight uppercase font-display mt-0.5 transition-colors duration-200 ${
-                    isActive ? "text-primary font-black" : "text-muted-foreground group-hover:text-foreground"
+                  className={`relative z-10 text-[10px] font-bold tracking-tight uppercase font-display mt-0.5 transition-colors duration-200 ${
+                    isActive
+                      ? "text-primary font-black"
+                      : isTabPro
+                      ? "text-foreground"
+                      : "text-muted-foreground group-hover:text-foreground"
                   }`}
                 >
                   {t(tab.labelKey)}
@@ -388,14 +406,19 @@ export function MobileNavDock() {
                           className={`group/item relative overflow-hidden flex items-center justify-between rounded-xl border transition-all touch-manipulation active:scale-[0.985] ${
                             isCompactViewport ? "py-2 px-2.5" : "p-3"
                           } ${
-                            isActive
-                              ? "border-primary/40 dark:border-primary/50 text-primary font-bold shadow-sm"
-                              : "bg-muted/25 dark:bg-secondary/35 border-border dark:border-border/80 text-foreground"
+                            isSubscribed
+                              ? isDark
+                                ? "border-[#7dd3fc]/50 text-white font-bold shadow-[0_4px_18px_rgba(32,129,226,0.30)]"
+                                : "border-white/40 text-white font-bold shadow-[0_4px_16px_rgba(218,41,28,0.24)]"
+                              : isActive
+                              ? "border-primary/45 text-primary font-bold shadow-sm"
+                              : "bg-muted/25 border-border text-foreground"
                           }`}
                         >
                           <AnimatedNavTabSurface
                             motif={motif}
                             isActive={isActive}
+                            isPro={isSubscribed}
                             variant="mobile-card"
                             entranceDelayMs={idx * 65}
                           />
@@ -403,36 +426,41 @@ export function MobileNavDock() {
                           <div className="relative z-10 flex items-center gap-3 min-w-0">
                             <div
                               className={`p-2 rounded-lg border shrink-0 transition-all duration-200 group-active/item:scale-105 ${
-                                isActive
-                                  ? "bg-primary/15 dark:bg-primary/20 border-primary/30 text-primary"
-                                  : "bg-background/90 dark:bg-background/70 border-border dark:border-border/80 text-muted-foreground group-hover/item:text-primary group-active/item:text-primary"
+                                isSubscribed
+                                  ? "bg-white/15 border-white/30 text-white backdrop-blur-sm"
+                                  : isActive
+                                  ? isDark
+                                    ? "bg-[#0b1220]/85 border-[#38bdf8]/45 text-primary"
+                                    : "bg-white/95 border-[#DA291C]/40 text-primary"
+                                  : "bg-background/90 border-border text-muted-foreground group-hover/item:text-primary group-active/item:text-primary"
                               }`}
                             >
                               <Icon size={18} />
                             </div>
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
-                                <span className="text-xs font-black uppercase tracking-wide font-display truncate">
+                                <span
+                                  className={`text-xs font-black uppercase tracking-wide font-display truncate ${
+                                    isSubscribed ? "text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.25)]" : ""
+                                  }`}
+                                >
                                   {t(item.labelKey)}
                                 </span>
-                                {isSubscribed && (
-                                  <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-primary/20 dark:bg-primary/25 text-primary uppercase font-bold border border-primary/20">
-                                    {t("sub.pro")}
-                                  </span>
-                                )}
                               </div>
-                              <p className="text-[10px] text-muted-foreground truncate">{t(item.descKey)}</p>
+                              <p
+                                className={`text-[10px] truncate ${
+                                  isSubscribed ? "text-white/85" : "text-muted-foreground"
+                                }`}
+                              >
+                                {t(item.descKey)}
+                              </p>
                             </div>
                           </div>
-                          <div
-                            className={`relative z-10 w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ml-2 border transition-all ${
-                              isActive
-                                ? "bg-primary/15 dark:bg-primary/20 border-primary/40 text-primary"
-                                : "bg-background/80 dark:bg-white/5 border-primary/25 dark:border-white/10 text-primary dark:text-muted-foreground dark:group-hover/item:text-foreground group-hover/item:translate-x-0.5"
-                            }`}
-                          >
-                            <ArrowRight size={14} />
-                          </div>
+                          {!isActive && !isSubscribed && (
+                            <div className="relative z-10 w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ml-2 border bg-background/80 border-primary/25 text-primary transition-all group-hover/item:translate-x-0.5">
+                              <ArrowRight size={14} />
+                            </div>
+                          )}
                         </Link>
                       );
                     })}
@@ -461,9 +489,11 @@ export function MobileNavDock() {
                             <p className="text-[10px] text-destructive/80 truncate">{t("nav.desc.launch")}</p>
                           </div>
                         </div>
-                        <div className="relative z-10 w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ml-2 bg-destructive/15 border border-destructive/30 text-destructive group-hover/item:translate-x-0.5 transition-transform">
-                          <ArrowRight size={14} />
-                        </div>
+                        {pathname !== "/one-click-launch" && (
+                          <div className="relative z-10 w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ml-2 bg-destructive/15 border border-destructive/30 text-destructive group-hover/item:translate-x-0.5 transition-transform">
+                            <ArrowRight size={14} />
+                          </div>
+                        )}
                       </Link>
                     )}
                   </div>
