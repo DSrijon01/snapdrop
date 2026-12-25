@@ -4,7 +4,6 @@ import React, { useState, useEffect } from "react";
 import { useSubscription } from "@/context/SubscriptionContext";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
-  ArrowLeft, 
   ShieldAlert, 
   Zap, 
   CheckCircle2, 
@@ -16,6 +15,7 @@ import Link from "next/link";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import toast from "react-hot-toast";
 import { ProStatusBar } from "@/components/global/subscription/SubscriptionCountdown";
+import { ProBackButton } from "@/components/global/subscription/ProBackButton";
 import { SSLoader } from "@/components/global/theme-logo/SSLoader";
 import { NewsEventVisualizer, STORYLINE_PRESETS } from "./NewsEventVisualizer";
 import { mockHeadlines, mockCryptoNews, mockGlobalNews, NewsArticle } from "@/lib/newsApi";
@@ -93,13 +93,11 @@ export function MarketNewsPro() {
         
         {/* Left: Back Link & Brand */}
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          <Link
+          <ProBackButton
             href="/market-news"
-            className="flex items-center gap-1 text-xs font-mono uppercase text-slate-600 hover:text-primary transition-colors py-1 px-2 rounded-lg hover:bg-slate-100 shrink-0 font-bold"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Back</span>
-          </Link>
+            label="Back to Market News"
+            mobileLabel="Back"
+          />
 
           <div className="flex items-center gap-1.5 truncate">
             <span className="hidden sm:inline-block text-xs font-black font-display tracking-widest uppercase italic transform -skew-x-6 text-black select-none">

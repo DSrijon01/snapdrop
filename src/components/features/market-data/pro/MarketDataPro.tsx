@@ -4,7 +4,6 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useSubscription } from "@/context/SubscriptionContext";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  ArrowLeft,
   ShieldAlert,
   Sparkles,
   Zap,
@@ -28,6 +27,7 @@ import {
   Plus,
 } from "lucide-react";
 import Link from "next/link";
+import { ProBackButton } from "@/components/global/subscription/ProBackButton";
 import { Logo } from "@/components/global/theme-logo/Logo";
 import { SSLoader } from "@/components/global/theme-logo/SSLoader";
 import { AssetPill, TokenData } from "./AssetPill";
@@ -554,14 +554,11 @@ export function MarketDataPro() {
           ----------------------------------------- */}
       <nav className="h-14 border-b border-border bg-card/60 backdrop-blur-md px-2.5 sm:px-4 flex items-center justify-between shrink-0 z-30 gap-2">
         <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
-          <Link
+          <ProBackButton
             href="/market-data"
-            className="flex items-center gap-1 text-xs font-mono uppercase text-muted-foreground hover:text-primary transition-colors p-2 sm:py-1.5 sm:px-2 rounded-lg hover:bg-muted shrink-0"
-            aria-label="Back to Market Data"
-          >
-            <ArrowLeft className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-            <span className="hidden sm:inline">Back</span>
-          </Link>
+            label="Back to Market Data"
+            mobileLabel="Back"
+          />
 
           <button
             onClick={() => setSidebarCollapsed(!sidebarCollapsed)}

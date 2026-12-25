@@ -5,7 +5,6 @@ import { useSubscription } from "@/context/SubscriptionContext";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
-  ArrowLeft, 
   ShieldAlert, 
   Sparkles, 
   CheckCircle2, 
@@ -16,6 +15,7 @@ import {
   RefreshCw
 } from "lucide-react";
 import Link from "next/link";
+import { ProBackButton } from "@/components/global/subscription/ProBackButton";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 
 import { 
@@ -240,13 +240,11 @@ export function SessionsPro() {
       {/* Header */}
       <header className="w-full max-w-7xl px-4 md:px-6 pt-8 pb-6 flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/40 relative z-10">
         <div className="flex items-center gap-4">
-          <Link
+          <ProBackButton
             href="/sessions"
-            className="flex items-center gap-2 text-xs font-mono tracking-widest font-bold uppercase text-muted-foreground hover:text-primary transition-colors group px-3 py-2 -ml-3 rounded-lg hover:bg-muted/50"
-          >
-            <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-            <span>Go Back</span>
-          </Link>
+            label="Back to Sessions"
+            mobileLabel="Back"
+          />
           <div>
             <h1 className="text-2xl md:text-3xl font-black font-display uppercase tracking-tight flex items-center gap-2">
               <BookOpen className="w-7 h-7 text-primary animate-pulse" />

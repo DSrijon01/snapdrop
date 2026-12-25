@@ -3,10 +3,11 @@
 import React, { useState, useEffect } from "react";
 import { useSubscription } from "@/context/SubscriptionContext";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, ShieldAlert, Sparkles, Zap, CheckCircle2 } from "lucide-react";
+import { ShieldAlert, Sparkles, Zap, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { ProStatusBar } from "@/components/global/subscription/SubscriptionCountdown";
+import { ProBackButton } from "@/components/global/subscription/ProBackButton";
 import { SSLoader } from "@/components/global/theme-logo/SSLoader";
 
 // Mock premium pro data for prediction volume trends
@@ -47,13 +48,11 @@ export function EPlaysPro() {
       {/* Header */}
       <header className="w-full max-w-7xl px-6 pt-12 pb-8 flex items-center justify-between border-b border-border/40 relative z-10">
         <div className="flex items-center gap-4">
-          <Link
+          <ProBackButton
             href="/e-plays"
-            className="flex items-center gap-2 text-sm font-mono tracking-widest font-bold uppercase text-muted-foreground hover:text-primary transition-colors group px-3 py-2 -ml-3 rounded-lg hover:bg-muted/50"
-          >
-            <ArrowLeft className="w-5 h-5 group-hover:-translate-x-1 transition-transform" />
-            <span>Go Back</span>
-          </Link>
+            label="Back to E-Plays"
+            mobileLabel="Back"
+          />
           <div>
             <h1 className="text-3xl font-black font-display uppercase tracking-tight flex items-center gap-2">
               <Zap className="w-7 h-7 text-primary animate-pulse" />

@@ -4,12 +4,13 @@ import React, { useState, useEffect, useRef } from "react";
 import { useSubscription } from "@/context/SubscriptionContext";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
-  ArrowLeft, ShieldAlert, Sparkles, Zap, CheckCircle2, Database, Activity, 
+  ShieldAlert, Sparkles, Zap, CheckCircle2, Database, Activity, 
   Search, RefreshCw, Maximize2, Copy, Check, ExternalLink
 } from "lucide-react";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { ProStatusBar } from "@/components/global/subscription/SubscriptionCountdown";
+import { ProBackButton } from "@/components/global/subscription/ProBackButton";
 import { SSLoader } from "@/components/global/theme-logo/SSLoader";
 
 // Data Models
@@ -359,13 +360,11 @@ export function SSScanPro() {
       {/* Header */}
       <header className="w-full max-w-7xl px-6 pt-10 pb-6 flex items-center justify-between border-b border-border relative z-10">
         <div className="flex items-center gap-4">
-          <Link
+          <ProBackButton
             href="/ss-scan"
-            className="flex items-center gap-2 text-xs font-mono tracking-widest font-bold uppercase text-muted-foreground hover:text-primary transition-colors group px-3 py-2 -ml-3 rounded-lg hover:bg-muted/40"
-          >
-            <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-            <span>Go Back</span>
-          </Link>
+            label="Back to SS Scan"
+            mobileLabel="Back"
+          />
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl font-black font-display uppercase tracking-tight flex items-center gap-2">
