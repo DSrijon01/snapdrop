@@ -3,32 +3,16 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  TrendingUp,
-  TrendingDown,
-  DollarSign,
   Wallet,
   ArrowUpRight,
   ArrowDownRight,
-  Clock,
-  Sparkles,
-  Info,
   SlidersHorizontal,
-  Layers,
-  ChevronDown,
   RefreshCw,
-  Percent,
-  Activity,
-  ShieldAlert,
   Zap,
   Flame,
-  CheckCircle2,
+  Check,
   X,
   Share2,
-  Target,
-  BarChart2,
-  Lock,
-  Unlock,
-  AlertCircle
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -40,6 +24,22 @@ import {
 } from "recharts";
 import { useWallet } from "@solana/wallet-adapter-react";
 import toast from "react-hot-toast";
+import { useLanguage } from "@/context/LanguageContext";
+import {
+  MobileAssetPickerTrigger,
+  MobileHeroPriceHeader,
+  MobileStickyTradeBar,
+  MobileTradeBottomSheet,
+} from "./mobile/MobileTradeChrome";
+
+const PERP_BADGE_COLORS: Record<string, string> = {
+  "SOL-PERP": "#14F195",
+  "BTC-PERP": "#F7931A",
+  "ETH-PERP": "#627EEA",
+  "JUP-PERP": "#19D499",
+  "DOGE-PERP": "#C2A633",
+  "SUI-PERP": "#4DA2FF",
+};
 
 export interface PerpMarket {
   symbol: string;
@@ -193,6 +193,7 @@ const generatePerpHistory = (basePrice: number, points = 30) => {
 
 export function TradePerpsTerminal() {
   const { publicKey } = useWallet();
+  const { formatFiat } = useLanguage();
   const [markets, setMarkets] = useState<Record<string, PerpMarket>>(INITIAL_PERPS);
   const [selectedSymbol, setSelectedSymbol] = useState<string>("SOL-PERP");
   const [side, setSide] = useState<"LONG" | "SHORT">("LONG");
@@ -204,6 +205,8 @@ export function TradePerpsTerminal() {
   const [tpInput, setTpInput] = useState<string>("");
   const [slInput, setSlInput] = useState<string>("");
   const [activeBottomTab, setActiveBottomTab] = useState<"positions" | "book" | "funding">("positions");
+  const [mobileAssetSheetOpen, setMobileAssetSheetOpen] = useState(false);
+  const [mobileOrderSheetOpen, setMobileOrderSheetOpen] = useState(false);
 
   // Balance
   const [usdcBalance, setUsdcBalance] = useState<number>(14250.0);
@@ -415,11 +418,65 @@ export function TradePerpsTerminal() {
   };
 
   const isPositive = currentMarket.change24h >= 0;
+  const baseTicker = currentMarket.symbol.split("-")[0];
+
+  const openMobilePerpOrder = (nextSide: "LONG" | "SHORT") => {
+    setSide(nextSide);
+    setMobileOrderSheetOpen(true);
+  };
+
+  const applyPerpPctSize = (pct: number) => {
+    const usableMargin = usdcBalance * (pct / 100) * 0.96;
+    const notional = usableMargin * leverage;
+    const tokens = effectivePrice > 0 ? notional / effectivePrice : 0;
+    const decimals = effectivePrice > 1000 ? 3 : effectivePrice < 10 ? 0 : 2;
+    setSizeInput(tokens.toFixed(decimals));
+  };
 
   return (
-    <div className="w-full flex flex-col gap-6 max-w-7xl mx-auto">
-      {/* Top Banner / Ticker Header */}
-      <div className="bg-card border border-border rounded-2xl p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+    <div className="w-full flex flex-col gap-4 lg:gap-6 max-w-7xl mx-auto">
+      {/* Mobile Asset Picker Pill + Hero Price Header */}
+      <div className="lg:hidden space-y-3 px-0.5">
+        <MobileAssetPickerTrigger
+          symbol={currentMarket.symbol}
+          badgeText={baseTicker}
+          badgeColor={PERP_BADGE_COLORS[currentMarket.symbol] || "#14F195"}
+          secondaryTag={`${currentMarket.maxLeverage}x`}
+          onClick={() => setMobileAssetSheetOpen(true)}
+          rightContent={
+            <span
+              className={`text-[11px] font-mono font-bold px-2.5 py-1 rounded-full border ${
+                currentMarket.fundingRate >= 0
+                  ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+                  : "bg-red-500/10 text-red-500 border-red-500/20"
+              }`}
+            >
+              8h {currentMarket.fundingRate >= 0 ? "+" : ""}
+              {currentMarket.fundingRate}%
+            </span>
+          }
+        />
+        <MobileHeroPriceHeader
+          name={currentMarket.name}
+          priceDisplay={formatFiat(currentMarket.markPrice, {
+            maximumFractionDigits: currentMarket.markPrice < 10 ? 4 : 2,
+          })}
+          changePercent={currentMarket.change24h}
+          rightBadge={
+            <div className="text-right">
+              <span className="text-[10px] font-mono uppercase text-muted-foreground block">
+                Open Interest
+              </span>
+              <span className="text-xs font-mono font-bold text-foreground">
+                ${(currentMarket.openInterestUsd / 1_000_000).toFixed(1)}M
+              </span>
+            </div>
+          }
+        />
+      </div>
+
+      {/* Desktop Top Banner / Ticker Header */}
+      <div className="hidden lg:flex bg-card border border-border rounded-2xl p-5 shadow-sm flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center font-display font-black text-sm">
             PERP
@@ -496,10 +553,10 @@ export function TradePerpsTerminal() {
       </div>
 
       {/* Main Grid: Left Markets (3 cols), Center Chart & Bottom Tabs (6 cols), Right Execution (3 cols) */}
-      <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
         
-        {/* ================= LEFT COLUMN: PERP MARKETS SELECTOR ================= */}
-        <div className="lg:col-span-3 bg-card border border-border rounded-2xl shadow-sm flex flex-col overflow-hidden">
+        {/* ================= LEFT COLUMN: PERP MARKETS SELECTOR (Desktop only) ================= */}
+        <div className="hidden lg:flex lg:col-span-3 bg-card border border-border rounded-2xl shadow-sm flex-col overflow-hidden">
           <div className="p-3 border-b border-border bg-muted/20 flex items-center justify-between">
             <span className="text-xs font-display font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
               <Zap size={13} className="text-primary" />
@@ -584,7 +641,7 @@ export function TradePerpsTerminal() {
             </div>
 
             {/* Price Chart */}
-            <div className="h-72 w-full">
+            <div className="h-56 sm:h-72 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
                   <defs>
@@ -621,11 +678,34 @@ export function TradePerpsTerminal() {
                 </AreaChart>
               </ResponsiveContainer>
             </div>
+            {/* Mobile Key Statistics Grid right under the chart */}
+            <div className="lg:hidden grid grid-cols-2 gap-2.5 pt-4 mt-4 border-t border-border text-xs font-mono">
+              <div className="p-2.5 rounded-xl bg-muted/30 border border-border/60">
+                <div className="text-[10px] text-muted-foreground uppercase">Index Price</div>
+                <div className="font-bold text-foreground mt-0.5">
+                  ${currentMarket.indexPrice.toLocaleString(undefined, { minimumFractionDigits: currentMarket.markPrice < 10 ? 4 : 2 })}
+                </div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-muted/30 border border-border/60">
+                <div className="text-[10px] text-muted-foreground uppercase">Funding APR</div>
+                <div className="font-bold text-primary mt-0.5">
+                  {currentMarket.annualizedFunding >= 0 ? "+" : ""}{currentMarket.annualizedFunding}%
+                </div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-muted/30 border border-border/60">
+                <div className="text-[10px] text-muted-foreground uppercase">24h High</div>
+                <div className="font-bold text-foreground mt-0.5">${currentMarket.high24h}</div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-muted/30 border border-border/60">
+                <div className="text-[10px] text-muted-foreground uppercase">24h Low</div>
+                <div className="font-bold text-foreground mt-0.5">${currentMarket.low24h}</div>
+              </div>
+            </div>
           </div>
 
           {/* Bottom Tabs: Positions, Order Book, Funding Info */}
           <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
-            <div className="flex border-b border-border bg-muted/20">
+            <div className="flex border-b border-border bg-muted/20 overflow-x-auto no-scrollbar">
               <button
                 onClick={() => setActiveBottomTab("positions")}
                 className={`py-3 px-4 text-xs font-display font-black uppercase tracking-wider transition-all flex items-center gap-2 ${
@@ -803,8 +883,8 @@ export function TradePerpsTerminal() {
           </div>
         </div>
 
-        {/* ================= RIGHT COLUMN: EXECUTION PANEL ================= */}
-        <div className="lg:col-span-3 bg-card border border-border rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col gap-4">
+        {/* ================= RIGHT COLUMN: EXECUTION PANEL (Desktop only — mobile uses sticky bar + sheet) ================= */}
+        <div className="hidden lg:flex lg:col-span-3 bg-card border border-border rounded-2xl p-5 shadow-sm flex-col gap-4">
           
           {/* Long / Short Buttons */}
           <div className="grid grid-cols-2 gap-1.5 p-1 bg-muted/40 rounded-xl">
@@ -887,7 +967,7 @@ export function TradePerpsTerminal() {
             />
 
             <div className="flex justify-between gap-1 text-[10px] font-mono">
-              {[2, 5, 10, 20, 50, currentMarket.maxLeverage].map(l => (
+              {Array.from(new Set([2, 5, 10, 20, 50, currentMarket.maxLeverage])).map(l => (
                 <button
                   key={l}
                   onClick={() => setLeverage(l)}
@@ -986,9 +1066,278 @@ export function TradePerpsTerminal() {
         </div>
       </div>
 
+      {/* ================= MOBILE STICKY LONG / SHORT BAR ================= */}
+      <MobileStickyTradeBar
+        primaryLabel={`Long ${baseTicker}`}
+        secondaryLabel={`Short ${baseTicker}`}
+        contextLine={`Margin: $${usdcBalance.toLocaleString(undefined, { minimumFractionDigits: 2 })} USDC`}
+        contextValue={`${leverage}x · ${marginMode}`}
+        onPrimaryClick={() => openMobilePerpOrder("LONG")}
+        onSecondaryClick={() => openMobilePerpOrder("SHORT")}
+      />
+
+      {/* ================= MOBILE MARKET PICKER SHEET ================= */}
+      <MobileTradeBottomSheet
+        isOpen={mobileAssetSheetOpen}
+        onClose={() => setMobileAssetSheetOpen(false)}
+        title="Select Perpetual Market"
+        subtitle="Solana Perpetual Swaps · Up to 100x"
+      >
+        <div className="space-y-2">
+          {Object.values(markets).map((m) => {
+            const active = selectedSymbol === m.symbol;
+            const pos = m.change24h >= 0;
+            const ticker = m.symbol.split("-")[0];
+            return (
+              <button
+                key={m.symbol}
+                type="button"
+                onClick={() => {
+                  setSelectedSymbol(m.symbol);
+                  setMobileAssetSheetOpen(false);
+                }}
+                className={`w-full p-3.5 rounded-2xl border flex items-center justify-between text-left transition-all active:scale-[0.99] cursor-pointer ${
+                  active
+                    ? "bg-primary/10 border-primary/40"
+                    : "bg-muted/30 border-border/80 hover:bg-muted/50"
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span
+                    className="w-10 h-10 rounded-full flex items-center justify-center font-display font-black text-xs text-white shrink-0"
+                    style={{ backgroundColor: PERP_BADGE_COLORS[m.symbol] || "#2081e2" }}
+                  >
+                    {ticker.slice(0, 2)}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-display font-bold text-sm text-foreground">
+                        {m.symbol}
+                      </span>
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground font-bold">
+                        {m.maxLeverage}x
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground font-mono">
+                      8h Funding:{" "}
+                      <span className={m.fundingRate >= 0 ? "text-emerald-500" : "text-red-500"}>
+                        {m.fundingRate >= 0 ? "+" : ""}
+                        {m.fundingRate}%
+                      </span>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <div className="text-right">
+                    <div className="font-mono font-bold text-sm text-foreground tabular-nums">
+                      ${m.markPrice.toLocaleString(undefined, { minimumFractionDigits: m.markPrice < 10 ? 4 : 2 })}
+                    </div>
+                    <span
+                      className={`text-xs font-mono font-semibold ${
+                        pos ? "text-emerald-500" : "text-red-500"
+                      }`}
+                    >
+                      {pos ? "+" : ""}
+                      {m.change24h}%
+                    </span>
+                  </div>
+                  {active && <Check className="w-4 h-4 text-primary shrink-0" />}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </MobileTradeBottomSheet>
+
+      {/* ================= MOBILE PERPS ORDER SHEET ================= */}
+      <MobileTradeBottomSheet
+        isOpen={mobileOrderSheetOpen}
+        onClose={() => setMobileOrderSheetOpen(false)}
+        title={`${side === "LONG" ? "Long" : "Short"} ${currentMarket.symbol}`}
+        subtitle={`Mark: $${currentMarket.markPrice.toLocaleString(undefined, { minimumFractionDigits: currentMarket.markPrice < 10 ? 4 : 2 })} · Max ${currentMarket.maxLeverage}x`}
+      >
+        <div className="space-y-4">
+          {/* Long / Short Toggle */}
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-muted/50 border border-border">
+            <button
+              type="button"
+              onClick={() => setSide("LONG")}
+              className={`py-2 text-xs font-display font-bold uppercase rounded-full transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                side === "LONG" ? "bg-emerald-500 text-white shadow-xs" : "text-muted-foreground"
+              }`}
+            >
+              <ArrowUpRight className="w-3.5 h-3.5" /> Buy / Long
+            </button>
+            <button
+              type="button"
+              onClick={() => setSide("SHORT")}
+              className={`py-2 text-xs font-display font-bold uppercase rounded-full transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                side === "SHORT" ? "bg-red-500 text-white shadow-xs" : "text-muted-foreground"
+              }`}
+            >
+              <ArrowDownRight className="w-3.5 h-3.5" /> Sell / Short
+            </button>
+          </div>
+
+          {/* Margin Mode & Order Type */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex bg-muted/40 rounded-full p-0.5 border border-border text-xs font-mono">
+              {(["Cross", "Isolated"] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setMarginMode(mode)}
+                  className={`px-3 py-1.5 rounded-full transition-all cursor-pointer ${
+                    marginMode === mode ? "bg-card text-foreground font-bold shadow-xs" : "text-muted-foreground"
+                  }`}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
+            <div className="flex bg-muted/40 rounded-full p-0.5 border border-border text-xs font-mono">
+              {(["MARKET", "LIMIT"] as const).map((ot) => (
+                <button
+                  key={ot}
+                  type="button"
+                  onClick={() => setOrderType(ot)}
+                  className={`px-3 py-1.5 rounded-full transition-all cursor-pointer ${
+                    orderType === ot ? "bg-card text-foreground font-bold shadow-xs" : "text-muted-foreground"
+                  }`}
+                >
+                  {ot}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Leverage Controls */}
+          <div className="p-3.5 rounded-2xl bg-muted/30 border border-border space-y-2.5">
+            <div className="flex items-center justify-between text-xs font-mono">
+              <span className="text-muted-foreground font-bold uppercase">Leverage</span>
+              <span className="font-black text-sm text-primary">{leverage}x</span>
+            </div>
+            <input
+              type="range"
+              min="1"
+              max={currentMarket.maxLeverage}
+              value={leverage}
+              onChange={(e) => setLeverage(Number(e.target.value))}
+              className="w-full accent-primary cursor-pointer h-1.5 bg-muted rounded-lg"
+            />
+            <div className="flex items-center gap-1.5 text-[11px] font-mono">
+              {Array.from(new Set([2, 5, 10, 20, 50, currentMarket.maxLeverage])).map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  onClick={() => setLeverage(l)}
+                  className={`flex-1 py-1 rounded-lg border cursor-pointer ${
+                    leverage === l
+                      ? "border-primary text-primary font-bold bg-primary/10"
+                      : "border-border text-muted-foreground"
+                  }`}
+                >
+                  {l}x
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {orderType === "LIMIT" && (
+            <div className="relative">
+              <label className="absolute top-2.5 left-3.5 text-[10px] font-mono text-muted-foreground uppercase">
+                Limit Price (USDC)
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder={currentMarket.markPrice.toString()}
+                value={limitPriceInput}
+                onChange={(e) => setLimitPriceInput(e.target.value.replace(/[^0-9.]/g, ""))}
+                className="w-full bg-muted/30 border border-border rounded-2xl pt-7 pb-2.5 px-3.5 text-base font-mono font-bold text-right text-foreground focus:outline-none focus:border-primary"
+              />
+            </div>
+          )}
+
+          {/* Size Input + Quick % Chips */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs font-mono text-muted-foreground px-0.5">
+              <span>Order Size ({baseTicker})</span>
+              <span>Avail: ${usdcBalance.toFixed(2)}</span>
+            </div>
+            <input
+              type="text"
+              inputMode="decimal"
+              placeholder="10"
+              value={sizeInput}
+              onChange={(e) => setSizeInput(e.target.value.replace(/[^0-9.]/g, ""))}
+              className="w-full bg-muted/30 border border-border rounded-2xl px-4 py-3 text-lg font-mono font-bold text-right text-foreground focus:outline-none focus:border-primary"
+            />
+            <div className="grid grid-cols-4 gap-2">
+              {[10, 25, 50, 75].map((pct) => (
+                <button
+                  key={pct}
+                  type="button"
+                  onClick={() => applyPerpPctSize(pct)}
+                  className="py-1.5 rounded-xl border border-border bg-muted/30 hover:bg-muted/60 text-xs font-mono font-bold text-foreground cursor-pointer"
+                >
+                  {pct}%
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Summary */}
+          <div className="p-3.5 rounded-2xl bg-muted/30 border border-border space-y-1.5 text-xs font-mono">
+            <div className="flex justify-between text-muted-foreground">
+              <span>Position Value</span>
+              <span className="font-bold text-foreground">${notionalValue.toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between text-muted-foreground">
+              <span>Required Margin</span>
+              <span className="font-bold text-primary">${requiredMargin.toFixed(2)} USDC</span>
+            </div>
+            <div className="flex justify-between text-muted-foreground">
+              <span>Est. Liquidation</span>
+              <span className="font-bold text-amber-500">
+                ${estLiquidationPrice > 0 ? estLiquidationPrice.toFixed(2) : "--"}
+              </span>
+            </div>
+            <div className="flex justify-between text-muted-foreground">
+              <span>Fee (0.05%)</span>
+              <span>${tradingFee.toFixed(2)}</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMobileOrderSheetOpen(false);
+              handlePlaceOrder();
+            }}
+            disabled={!isAffordable || isSimulating}
+            className={`w-full py-3.5 rounded-full font-display font-bold text-sm uppercase tracking-wide text-white shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 ${
+              side === "LONG"
+                ? "bg-emerald-500 hover:bg-emerald-600"
+                : "bg-red-500 hover:bg-red-600"
+            }`}
+          >
+            {side === "LONG" ? (
+              <ArrowUpRight className="w-4 h-4" />
+            ) : (
+              <ArrowDownRight className="w-4 h-4" />
+            )}
+            <span>
+              {side} {currentMarket.symbol} ({leverage}x)
+            </span>
+          </button>
+        </div>
+      </MobileTradeBottomSheet>
+
       {/* Transaction simulation overlay modal */}
       {isSimulating && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[90] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-card border border-border rounded-2xl p-6 max-w-md w-full shadow-2xl flex flex-col items-center text-center gap-4">
             <div className="w-12 h-12 rounded-full bg-primary/20 text-primary flex items-center justify-center animate-spin">
               <RefreshCw size={24} />
@@ -1005,7 +1354,7 @@ export function TradePerpsTerminal() {
 
       {/* Share PnL Card Modal */}
       {shareModalPos && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[90] bg-black/70 backdrop-blur-md flex items-center justify-center p-4">
           <div className="bg-card border border-border rounded-3xl p-6 max-w-sm w-full shadow-2xl relative flex flex-col gap-4">
             <button
               onClick={() => setShareModalPos(null)}

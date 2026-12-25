@@ -3,21 +3,11 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  TrendingUp,
-  TrendingDown,
-  DollarSign,
-  Wallet,
   ArrowUpRight,
   ArrowDownRight,
   CheckCircle2,
-  Clock,
-  Sparkles,
-  Info,
-  SlidersHorizontal,
-  Layers,
-  ChevronDown,
+  Check,
   RefreshCw,
-  Percent,
   Activity,
   ShieldAlert,
   Zap,
@@ -25,6 +15,23 @@ import {
 import { useWallet } from "@solana/wallet-adapter-react";
 import toast from "react-hot-toast";
 import { openInsufficientBalanceModal } from "@/utils/balanceCheck";
+import { useLanguage } from "@/context/LanguageContext";
+import {
+  MobileAssetPickerTrigger,
+  MobileHeroPriceHeader,
+  MobileStickyTradeBar,
+  MobileTradeBottomSheet,
+} from "./mobile/MobileTradeChrome";
+
+const UNDERLYING_COLORS: Record<string, string> = {
+  TSLA: "#CC0000",
+  NVDA: "#76B900",
+  AAPL: "#111827",
+  SOL: "#14F195",
+  BTC: "#F7931A",
+  COIN: "#0052FF",
+  GME: "#DA291C",
+};
 
 export interface OptionUnderlying {
   symbol: string;
@@ -117,6 +124,7 @@ export interface OpenContractPosition {
 
 export function BuyOptionsTerminal() {
   const { publicKey } = useWallet();
+  const { formatFiat } = useLanguage();
   const [underlyings, setUnderlyings] = useState(UNDERLYINGS);
   const [selectedSymbol, setSelectedSymbol] = useState<string>("TSLA");
   const [contractType, setContractType] = useState<"CALL" | "PUT">("CALL");
@@ -128,6 +136,8 @@ export function BuyOptionsTerminal() {
   const [txModalOpen, setTxModalOpen] = useState(false);
   const [txState, setTxState] = useState<"idle" | "simulating" | "success">("idle");
   const [lastReceipt, setLastReceipt] = useState<any>(null);
+  const [mobileAssetSheetOpen, setMobileAssetSheetOpen] = useState(false);
+  const [mobileOrderSheetOpen, setMobileOrderSheetOpen] = useState(false);
 
   // User simulated balance
   const [usdcBalance, setUsdcBalance] = useState<number>(15400.0);
@@ -357,10 +367,44 @@ export function BuyOptionsTerminal() {
     }
   };
 
+  const openMobileOptionOrder = (type: "CALL" | "PUT") => {
+    setContractType(type);
+    setMobileOrderSheetOpen(true);
+  };
+
   return (
-    <div className="w-full max-w-6xl mx-auto space-y-6">
-      {/* Top Banner / Asset Selection Strip */}
-      <div className="glass-card p-4 sm:p-5 rounded-2xl border border-border shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="w-full max-w-6xl mx-auto space-y-4 lg:space-y-6">
+      {/* Mobile Asset Selector Pill + Hero Price Header */}
+      <div className="lg:hidden space-y-3 px-0.5">
+        <MobileAssetPickerTrigger
+          symbol={currentAsset.symbol}
+          badgeColor={UNDERLYING_COLORS[currentAsset.symbol] || "#DA291C"}
+          secondaryTag={`IV ${currentAsset.ivAvg}%`}
+          onClick={() => setMobileAssetSheetOpen(true)}
+          rightContent={
+            <button
+              type="button"
+              onClick={() => setUsdcBalance((prev) => prev + 2500)}
+              className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-full bg-muted/60 border border-border text-foreground active:scale-95 cursor-pointer"
+            >
+              ${usdcBalance.toLocaleString("en-US", { maximumFractionDigits: 0 })} +
+            </button>
+          }
+        />
+        <MobileHeroPriceHeader
+          name={currentAsset.name}
+          priceDisplay={formatFiat(currentAsset.price)}
+          changePercent={currentAsset.change24h}
+          rightBadge={
+            <span className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-full bg-primary/10 text-primary border border-primary/20">
+              {selectedExpiry.label}
+            </span>
+          }
+        />
+      </div>
+
+      {/* Desktop Top Banner / Asset Selection Strip */}
+      <div className="hidden lg:flex glass-card p-5 rounded-2xl border border-border shadow-lg flex-row items-center justify-between gap-4">
         {/* Asset pills */}
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
           {Object.values(underlyings).map((asset) => {
@@ -517,10 +561,10 @@ export function BuyOptionsTerminal() {
           {activeSubTab === "chain" ? (
             <div className="glass-card rounded-2xl border border-border shadow-lg overflow-hidden">
               <div className="p-3.5 border-b border-border bg-secondary/15 flex items-center justify-between text-[11px] font-mono text-muted-foreground font-bold uppercase">
-                <span className="w-24">Strike Price</span>
-                <span className="flex-1 text-center">IV & Greeks</span>
-                <span className="w-28 text-right">Premium / Share</span>
-                <span className="w-20 text-right">Action</span>
+                <span className="w-24">Strike</span>
+                <span className="flex-1 text-center">Greeks</span>
+                <span className="w-28 text-right">Premium</span>
+                <span className="hidden sm:block w-20 text-right">Action</span>
               </div>
 
               <div className="divide-y divide-border/40 max-h-[460px] overflow-y-auto scrollbar-hide">
@@ -590,8 +634,8 @@ export function BuyOptionsTerminal() {
                         </span>
                       </div>
 
-                      {/* Select Pill */}
-                      <div className="w-20 text-right">
+                      {/* Select Pill (Desktop — mobile taps entire row) */}
+                      <div className="hidden sm:block w-20 text-right">
                         <button
                           type="button"
                           className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold uppercase transition-all ${
@@ -695,8 +739,8 @@ export function BuyOptionsTerminal() {
           )}
         </div>
 
-        {/* Right Column: Order Builder & Payoff Summary (5 cols) */}
-        <div className="lg:col-span-5 space-y-4">
+        {/* Right Column: Order Builder & Payoff Summary (Desktop inline — mobile uses sticky bar + bottom sheet) */}
+        <div className="hidden lg:block lg:col-span-5 space-y-4">
           <div className="glass-card p-5 sm:p-6 rounded-2xl border border-border shadow-xl space-y-5">
             {/* Header: Order Summary */}
             <div className="flex items-center justify-between pb-4 border-b border-border">
@@ -872,10 +916,230 @@ export function BuyOptionsTerminal() {
         </div>
       </div>
 
+      {/* ================= MOBILE STICKY BUY CALL / BUY PUT BAR ================= */}
+      <MobileStickyTradeBar
+        primaryLabel={`Buy ${selectedSymbol} Call`}
+        secondaryLabel={`Buy ${selectedSymbol} Put`}
+        contextLine={`Strike $${activeStrikeData.strike} · ${selectedExpiry.label}`}
+        contextValue={`$${activeStrikeData.contractPrice.toFixed(0)} / contract`}
+        onPrimaryClick={() => openMobileOptionOrder("CALL")}
+        onSecondaryClick={() => openMobileOptionOrder("PUT")}
+      />
+
+      {/* ================= MOBILE ASSET PICKER SHEET ================= */}
+      <MobileTradeBottomSheet
+        isOpen={mobileAssetSheetOpen}
+        onClose={() => setMobileAssetSheetOpen(false)}
+        title="Select Option Market"
+        subtitle="Stocks & Crypto Options · Solana Devnet"
+      >
+        <div className="space-y-2">
+          {Object.values(underlyings).map((asset) => {
+            const active = selectedSymbol === asset.symbol;
+            const isUp = asset.change24h >= 0;
+            return (
+              <button
+                key={asset.symbol}
+                type="button"
+                onClick={() => {
+                  setSelectedSymbol(asset.symbol);
+                  setMobileAssetSheetOpen(false);
+                }}
+                className={`w-full p-3.5 rounded-2xl border flex items-center justify-between text-left transition-all active:scale-[0.99] cursor-pointer ${
+                  active
+                    ? "bg-primary/10 border-primary/40"
+                    : "bg-muted/30 border-border/80 hover:bg-muted/50"
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span
+                    className="w-10 h-10 rounded-full flex items-center justify-center font-display font-black text-xs text-white shrink-0"
+                    style={{ backgroundColor: UNDERLYING_COLORS[asset.symbol] || "#DA291C" }}
+                  >
+                    {asset.symbol.slice(0, 2)}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-display font-bold text-sm text-foreground">
+                        {asset.symbol}
+                      </span>
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground">
+                        IV {asset.ivAvg}%
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground truncate">{asset.name}</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <div className="text-right">
+                    <div className="font-mono font-bold text-sm text-foreground tabular-nums">
+                      {formatFiat(asset.price)}
+                    </div>
+                    <span
+                      className={`text-xs font-mono font-semibold ${
+                        isUp ? "text-emerald-500" : "text-red-500"
+                      }`}
+                    >
+                      {isUp ? "+" : ""}
+                      {asset.change24h}%
+                    </span>
+                  </div>
+                  {active && <Check className="w-4 h-4 text-primary shrink-0" />}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </MobileTradeBottomSheet>
+
+      {/* ================= MOBILE OPTIONS ORDER SHEET ================= */}
+      <MobileTradeBottomSheet
+        isOpen={mobileOrderSheetOpen}
+        onClose={() => setMobileOrderSheetOpen(false)}
+        title={`${selectedSymbol} $${activeStrikeData.strike} ${contractType}`}
+        subtitle={`${selectedExpiry.label} expiry · 100 shares / contract`}
+      >
+        <div className="space-y-4">
+          {/* Call / Put + Currency Row */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-1 p-1 rounded-full bg-muted/50 border border-border">
+              <button
+                type="button"
+                onClick={() => setContractType("CALL")}
+                className={`flex-1 py-2 rounded-full text-xs font-display font-bold uppercase transition-all cursor-pointer ${
+                  contractType === "CALL"
+                    ? "bg-emerald-500 text-white shadow-xs"
+                    : "text-muted-foreground"
+                }`}
+              >
+                Call
+              </button>
+              <button
+                type="button"
+                onClick={() => setContractType("PUT")}
+                className={`flex-1 py-2 rounded-full text-xs font-display font-bold uppercase transition-all cursor-pointer ${
+                  contractType === "PUT"
+                    ? "bg-red-500 text-white shadow-xs"
+                    : "text-muted-foreground"
+                }`}
+              >
+                Put
+              </button>
+            </div>
+
+            <div className="flex p-1 rounded-full bg-muted/50 border border-border text-xs font-mono">
+              {(["USDC", "SOL"] as const).map((cur) => (
+                <button
+                  key={cur}
+                  type="button"
+                  onClick={() => setCurrency(cur)}
+                  className={`px-3 py-2 rounded-full font-bold transition-all cursor-pointer ${
+                    currency === cur
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : "text-muted-foreground"
+                  }`}
+                >
+                  {cur}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Contracts Stepper */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-muted-foreground font-medium">Contracts</span>
+              <span className="font-mono text-muted-foreground">
+                = {contractsCount * 100} underlying shares
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                inputMode="numeric"
+                min="1"
+                max="100"
+                value={contractsCount}
+                onChange={(e) => setContractsCount(Math.max(1, parseInt(e.target.value) || 1))}
+                className="flex-1 min-w-0 bg-muted/30 border border-border focus:border-primary rounded-2xl px-4 py-2.5 text-lg font-bold font-display text-foreground outline-none"
+              />
+              {[1, 2, 5, 10].map((num) => (
+                <button
+                  key={num}
+                  type="button"
+                  onClick={() => setContractsCount(num)}
+                  className={`px-3 py-2.5 rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer ${
+                    contractsCount === num
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "bg-muted/30 text-foreground border-border"
+                  }`}
+                >
+                  {num}x
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Risk Breakdown */}
+          <div className="p-3.5 rounded-2xl bg-muted/30 border border-border space-y-2 text-xs font-mono">
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Premium / share</span>
+              <span className="font-bold text-foreground">${activeStrikeData.premium.toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Breakeven</span>
+              <span className="font-bold text-foreground">${breakevenPrice}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Max Loss</span>
+              <span className="font-bold text-amber-500">${maxLoss.toLocaleString()}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Max Profit</span>
+              <span className="font-bold text-emerald-500">{maxProfit}</span>
+            </div>
+          </div>
+
+          {/* Total Cost */}
+          <div className="p-3.5 rounded-2xl border border-primary/25 bg-primary/5 flex items-center justify-between">
+            <div>
+              <span className="text-[10px] font-mono uppercase text-muted-foreground block">
+                Total Premium
+              </span>
+              <span className="text-xl font-black font-display text-foreground">
+                ${totalCostUsd.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+            {currency === "SOL" && (
+              <span className="text-sm font-mono font-bold text-primary">≈ {totalCostSol} SOL</span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMobileOrderSheetOpen(false);
+              handleBuyOption();
+            }}
+            className={`w-full py-3.5 rounded-full font-display font-bold uppercase tracking-wide text-sm text-white shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer ${
+              contractType === "CALL"
+                ? "bg-emerald-500 hover:bg-emerald-600"
+                : "bg-red-500 hover:bg-red-600"
+            }`}
+          >
+            <Zap className="w-4 h-4" />
+            <span>
+              Buy {contractsCount}x {selectedSymbol} ${activeStrikeData.strike} {contractType}
+            </span>
+          </button>
+        </div>
+      </MobileTradeBottomSheet>
+
       {/* Transaction Receipt Modal */}
       <AnimatePresence>
         {txModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md">
+          <div className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-background/80 backdrop-blur-md">
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}

@@ -3,16 +3,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
-  TrendingUp, 
-  TrendingDown, 
-  DollarSign, 
   Wallet, 
   ArrowUpRight, 
   ArrowDownRight, 
   Loader2, 
   CheckCircle2,
-  ChevronRight,
-  TrendingUp as BulletIcon
+  Check
 } from 'lucide-react';
 import { 
   ResponsiveContainer, 
@@ -22,6 +18,21 @@ import {
   YAxis, 
   Tooltip 
 } from 'recharts';
+import { useLanguage } from '@/context/LanguageContext';
+import {
+  MobileAssetPickerTrigger,
+  MobileHeroPriceHeader,
+  MobileStickyTradeBar,
+  MobileTradeBottomSheet,
+} from './mobile/MobileTradeChrome';
+
+const STOCK_BADGE_COLORS: Record<string, string> = {
+  TSLA: "#CC0000",
+  AAPL: "#111827",
+  NVDA: "#76B900",
+  AMZN: "#FF9900",
+  COIN: "#0052FF",
+};
 
 interface StockData {
   symbol: string;
@@ -136,11 +147,14 @@ export const BuyStocksTerminal = () => {
     return initialized;
   });
 
+  const { formatFiat } = useLanguage();
   const [selectedSymbol, setSelectedSymbol] = useState<string>("TSLA");
   const [timeframe, setTimeframe] = useState<"1D" | "1W" | "1M" | "1Y">("1W");
   const [tradeType, setTradeType] = useState<"buy" | "sell">("buy");
   const [sharesInput, setSharesInput] = useState<string>("");
   const [usdcInput, setUsdcInput] = useState<string>("");
+  const [mobileAssetSheetOpen, setMobileAssetSheetOpen] = useState(false);
+  const [mobileOrderSheetOpen, setMobileOrderSheetOpen] = useState(false);
   
   // Wallet / Portfolio state
   const [usdcBalance, setUsdcBalance] = useState<number>(5420.50);
@@ -323,12 +337,30 @@ export const BuyStocksTerminal = () => {
   };
 
   const isPositive = currentStock.change24h >= 0;
+  const priceDelta = parseFloat((currentStock.price - currentStock.openPrice).toFixed(2));
+  const ownedShares = portfolio[selectedSymbol] || 0;
+
+  const openMobileOrder = (side: "buy" | "sell") => {
+    setTradeType(side);
+    setTxState("idle");
+    setMobileOrderSheetOpen(true);
+  };
+
+  const applyQuickPreset = (mode: "usd" | "max", val?: number) => {
+    if (tradeType === "buy") {
+      const targetUsd = mode === "max" ? Math.max(0, usdcBalance * 0.998) : (val || 0);
+      handleUsdcChange(targetUsd.toFixed(2));
+    } else {
+      const targetShares = mode === "max" ? ownedShares : Math.min(ownedShares, (val || 0) / currentStock.price);
+      handleSharesChange(targetShares.toFixed(4));
+    }
+  };
 
   return (
-    <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-6 items-start max-w-6xl mx-auto">
+    <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start max-w-6xl mx-auto">
       
-      {/* LEFT COLUMN: Stocks list selector */}
-      <div className="lg:col-span-4 bg-card border border-border flex flex-col shadow-md rounded-2xl overflow-hidden min-h-[400px]">
+      {/* LEFT COLUMN: Stocks list selector (Desktop only — mobile uses slide-up Asset Picker Sheet) */}
+      <div className="hidden lg:flex lg:col-span-4 bg-card border border-border flex-col shadow-md rounded-2xl overflow-hidden min-h-[400px]">
         <div className="p-4 border-b border-border bg-muted/30">
           <h3 className="font-display font-black text-sm uppercase tracking-wider flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-primary animate-pulse"></span>
@@ -391,12 +423,33 @@ export const BuyStocksTerminal = () => {
       </div>
 
       {/* RIGHT COLUMN: Interactive Chart, Stats and Action Card */}
-      <div className="lg:col-span-8 flex flex-col gap-6">
+      <div className="lg:col-span-8 flex flex-col gap-4 lg:gap-6">
+
+        {/* Mobile Asset Pill + Hero Price Header */}
+        <div className="lg:hidden space-y-3 px-0.5">
+          <MobileAssetPickerTrigger
+            symbol={currentStock.symbol}
+            badgeColor={STOCK_BADGE_COLORS[currentStock.symbol] || "#DA291C"}
+            secondaryTag={`d${currentStock.symbol}`}
+            onClick={() => setMobileAssetSheetOpen(true)}
+            rightContent={
+              <span className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-full bg-muted/60 border border-border text-foreground">
+                {ownedShares > 0 ? `${ownedShares} owned` : formatFiat(usdcBalance)}
+              </span>
+            }
+          />
+          <MobileHeroPriceHeader
+            name={currentStock.name.replace(" Tokenized Stock", "")}
+            priceDisplay={formatFiat(currentStock.price)}
+            changePercent={currentStock.change24h}
+            changeDetail={`${priceDelta >= 0 ? "+" : "-"}${formatFiat(Math.abs(priceDelta))}`}
+          />
+        </div>
         
         {/* Main interactive terminal card */}
-        <div className="bg-card border border-border p-4 sm:p-6 shadow-md rounded-2xl">
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+        <div className="bg-card border border-border p-3.5 sm:p-6 shadow-md rounded-2xl">
+          {/* Desktop Header */}
+          <div className="hidden lg:flex flex-row justify-between items-center gap-4 mb-6">
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="font-display font-black text-2xl tracking-tight uppercase">
@@ -418,13 +471,13 @@ export const BuyStocksTerminal = () => {
               </div>
             </div>
 
-            {/* Timeframe filters */}
+            {/* Desktop Timeframe filters */}
             <div className="flex border border-border bg-muted/30 rounded-lg p-1 gap-1">
               {(["1D", "1W", "1M", "1Y"] as const).map((t) => (
                 <button
                   key={t}
                   onClick={() => setTimeframe(t)}
-                  className={`px-3 py-1 text-xs font-mono font-bold uppercase rounded-md transition-all ${
+                  className={`px-3 py-1 text-xs font-mono font-bold uppercase rounded-md transition-all cursor-pointer ${
                     timeframe === t 
                       ? "bg-primary text-primary-foreground shadow" 
                       : "text-muted-foreground hover:text-foreground"
@@ -437,7 +490,7 @@ export const BuyStocksTerminal = () => {
           </div>
 
           {/* Interactive Area Chart */}
-          <div className="h-64 sm:h-80 w-full mb-6 relative">
+          <div className="h-56 sm:h-72 lg:h-80 w-full mb-3 lg:mb-6 relative">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={chartData} margin={{ top: 10, right: 5, left: -20, bottom: 0 }}>
                 <defs>
@@ -485,13 +538,31 @@ export const BuyStocksTerminal = () => {
             </ResponsiveContainer>
           </div>
 
+          {/* Mobile Pill Timeframe Selector directly below the chart */}
+          <div className="lg:hidden flex items-center justify-between gap-1 bg-muted/40 border border-border/80 rounded-full p-1 mb-5">
+            {(["1D", "1W", "1M", "1Y"] as const).map((tf) => (
+              <button
+                key={tf}
+                type="button"
+                onClick={() => setTimeframe(tf)}
+                className={`flex-1 py-1.5 text-xs font-display font-bold rounded-full transition-all cursor-pointer ${
+                  timeframe === tf
+                    ? "bg-primary text-primary-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {tf}
+              </button>
+            ))}
+          </div>
+
           {/* Double Columns: Stats and Transaction Forms */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6 border-t border-border">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-4 lg:pt-6 border-t border-border">
             
             {/* Stock Statistics Column */}
             <div>
-              <h3 className="font-display font-black text-sm uppercase tracking-wide mb-4 text-foreground">
-                Market Telemetry
+              <h3 className="font-display font-bold lg:font-black text-base lg:text-sm lg:uppercase tracking-tight lg:tracking-wide mb-3.5 text-foreground">
+                Key Statistics
               </h3>
               <div className="grid grid-cols-2 gap-4 text-xs font-mono">
                 <div className="p-3 bg-muted/20 border border-border/50 rounded-lg">
@@ -525,8 +596,8 @@ export const BuyStocksTerminal = () => {
               </div>
             </div>
 
-            {/* Trading Buy/Sell Column */}
-            <div className="flex flex-col border border-border bg-muted/10 p-4 rounded-xl relative overflow-hidden">
+            {/* Trading Buy/Sell Column (Desktop inline — mobile opens clean slide-up order sheet via sticky bar) */}
+            <div className="hidden lg:flex flex-col border border-border bg-muted/10 p-4 rounded-xl relative overflow-hidden">
               
               {/* Buy/Sell tab selectors */}
               <div className="flex border border-border bg-muted/30 rounded-lg p-1 mb-4">
@@ -674,6 +745,251 @@ export const BuyStocksTerminal = () => {
         </div>
 
       </div>
+
+      {/* ================= MOBILE STICKY BUY / SELL BAR ================= */}
+      <MobileStickyTradeBar
+        primaryLabel={`Buy ${currentStock.symbol}`}
+        secondaryLabel={`Sell ${currentStock.symbol}`}
+        contextLine={`Bal: $${usdcBalance.toLocaleString(undefined, { minimumFractionDigits: 2 })} USDC`}
+        contextValue={`Owned: ${ownedShares} ${currentStock.symbol}`}
+        onPrimaryClick={() => openMobileOrder("buy")}
+        onSecondaryClick={() => openMobileOrder("sell")}
+      />
+
+      {/* ================= MOBILE ASSET PICKER BOTTOM SHEET ================= */}
+      <MobileTradeBottomSheet
+        isOpen={mobileAssetSheetOpen}
+        onClose={() => setMobileAssetSheetOpen(false)}
+        title="Select Stock"
+        subtitle="Tokenized equities · Solana Devnet"
+      >
+        <div className="space-y-2">
+          {Object.values(stocks).map((stock) => {
+            const active = selectedSymbol === stock.symbol;
+            const stockPos = stock.change24h >= 0;
+            const qty = portfolio[stock.symbol] || 0;
+            return (
+              <button
+                key={stock.symbol}
+                type="button"
+                onClick={() => {
+                  setSelectedSymbol(stock.symbol);
+                  setMobileAssetSheetOpen(false);
+                }}
+                className={`w-full p-3.5 rounded-2xl border flex items-center justify-between text-left transition-all active:scale-[0.99] cursor-pointer ${
+                  active
+                    ? "bg-primary/10 border-primary/40"
+                    : "bg-muted/30 border-border/80 hover:bg-muted/50"
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span
+                    className="w-10 h-10 rounded-full flex items-center justify-center font-display font-black text-xs text-white shrink-0"
+                    style={{ backgroundColor: STOCK_BADGE_COLORS[stock.symbol] || "#DA291C" }}
+                  >
+                    {stock.symbol.slice(0, 2)}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-display font-bold text-sm text-foreground">
+                        {stock.symbol}
+                      </span>
+                      {qty > 0 && (
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-primary/10 text-primary font-bold">
+                          {qty} sh
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground truncate">
+                      {stock.name.replace(" Tokenized Stock", "")}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <div className="text-right">
+                    <div className="font-mono font-bold text-sm text-foreground tabular-nums">
+                      {formatFiat(stock.price)}
+                    </div>
+                    <span
+                      className={`text-xs font-mono font-semibold ${
+                        stockPos ? "text-emerald-500" : "text-red-500"
+                      }`}
+                    >
+                      {stockPos ? "+" : ""}
+                      {stock.change24h}%
+                    </span>
+                  </div>
+                  {active && <Check className="w-4 h-4 text-primary shrink-0" />}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </MobileTradeBottomSheet>
+
+      {/* ================= MOBILE ORDER ENTRY BOTTOM SHEET ================= */}
+      <MobileTradeBottomSheet
+        isOpen={mobileOrderSheetOpen}
+        onClose={() => setMobileOrderSheetOpen(false)}
+        title={`${tradeType === "buy" ? "Buy" : "Sell"} ${currentStock.symbol}`}
+        subtitle={`Current price: ${formatFiat(currentStock.price)}`}
+      >
+        <div className="space-y-4">
+          {/* Buy / Sell Segmented Toggle */}
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-muted/50 border border-border">
+            <button
+              type="button"
+              onClick={() => setTradeType("buy")}
+              className={`py-2 text-xs font-display font-bold uppercase rounded-full transition-all cursor-pointer ${
+                tradeType === "buy"
+                  ? "bg-emerald-500 text-white shadow-xs"
+                  : "text-muted-foreground"
+              }`}
+            >
+              Buy
+            </button>
+            <button
+              type="button"
+              onClick={() => setTradeType("sell")}
+              className={`py-2 text-xs font-display font-bold uppercase rounded-full transition-all cursor-pointer ${
+                tradeType === "sell"
+                  ? "bg-red-500 text-white shadow-xs"
+                  : "text-muted-foreground"
+              }`}
+            >
+              Sell
+            </button>
+          </div>
+
+          {/* Available Balance Row */}
+          <div className="flex items-center justify-between text-xs px-1">
+            <span className="text-muted-foreground">
+              {tradeType === "buy" ? "Available USDC" : `Owned d${selectedSymbol}`}
+            </span>
+            <span className="font-mono font-bold text-foreground">
+              {tradeType === "buy"
+                ? `$${usdcBalance.toLocaleString(undefined, { minimumFractionDigits: 2 })}`
+                : `${ownedShares} shares`}
+            </span>
+          </div>
+
+          {/* Quick Amount Presets */}
+          <div className="grid grid-cols-4 gap-2">
+            {[50, 100, 500].map((amt) => (
+              <button
+                key={amt}
+                type="button"
+                onClick={() => applyQuickPreset("usd", amt)}
+                className="py-2 rounded-xl border border-border bg-muted/30 hover:bg-muted/60 text-xs font-mono font-bold text-foreground transition-all active:scale-95 cursor-pointer"
+              >
+                ${amt}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => applyQuickPreset("max")}
+              className="py-2 rounded-xl border border-primary/30 bg-primary/10 hover:bg-primary/20 text-xs font-mono font-bold text-primary transition-all active:scale-95 cursor-pointer"
+            >
+              MAX
+            </button>
+          </div>
+
+          {/* Shares & USDC Inputs */}
+          <div className="space-y-2.5">
+            <div className="relative">
+              <label className="absolute top-2.5 left-3.5 text-[10px] font-mono text-muted-foreground uppercase">
+                Shares ({selectedSymbol})
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={sharesInput}
+                onChange={(e) => handleSharesChange(e.target.value)}
+                placeholder="0.00"
+                disabled={txState === "simulating"}
+                className="w-full bg-muted/30 border border-border text-foreground font-mono font-bold text-right pt-7 pb-2.5 px-3.5 rounded-2xl focus:outline-none focus:border-primary text-lg"
+              />
+            </div>
+
+            <div className="relative">
+              <label className="absolute top-2.5 left-3.5 text-[10px] font-mono text-muted-foreground uppercase">
+                Amount (USDC)
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={usdcInput}
+                onChange={(e) => handleUsdcChange(e.target.value)}
+                placeholder="0.00"
+                disabled={txState === "simulating"}
+                className="w-full bg-muted/30 border border-border text-foreground font-mono font-bold text-right pt-7 pb-2.5 px-3.5 rounded-2xl focus:outline-none focus:border-primary text-lg"
+              />
+              <span className="absolute left-3.5 bottom-3 text-sm font-mono text-muted-foreground">
+                $
+              </span>
+            </div>
+          </div>
+
+          {/* Order Summary */}
+          {parseFloat(sharesInput) > 0 && (
+            <div className="p-3.5 rounded-2xl bg-muted/30 border border-border space-y-1.5 text-xs font-mono">
+              <div className="flex justify-between text-muted-foreground">
+                <span>Fee (0.1%)</span>
+                <span>${transactionFee.toFixed(2)} USDC</span>
+              </div>
+              <div className="flex justify-between font-bold text-foreground pt-1.5 border-t border-border/50">
+                <span>Est. {tradeType === "buy" ? "Total" : "Proceeds"}</span>
+                <span>${totalCost.toFixed(2)} USDC</span>
+              </div>
+            </div>
+          )}
+
+          {/* Execution Status or Confirm Button */}
+          {txState === "simulating" ? (
+            <div className="p-4 rounded-2xl bg-muted/40 border border-border flex items-center justify-center gap-3 text-xs font-mono">
+              <Loader2 className="w-5 h-5 text-primary animate-spin shrink-0" />
+              <span className="text-foreground">{txDetails}</span>
+            </div>
+          ) : txState === "success" ? (
+            <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-center space-y-2.5">
+              <div className="flex items-center justify-center gap-2 text-emerald-500 font-display font-bold text-sm">
+                <CheckCircle2 className="w-5 h-5" />
+                <span>Order Executed on Devnet</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setTxState("idle");
+                  setMobileOrderSheetOpen(false);
+                }}
+                className="w-full py-2.5 rounded-full bg-emerald-500 text-white font-display font-bold text-xs uppercase cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={executeOrder}
+              disabled={!isBalanceSufficient}
+              className={`w-full py-3.5 rounded-full font-display font-bold text-sm uppercase tracking-wide shadow-md transition-all active:scale-[0.98] ${
+                isBalanceSufficient
+                  ? tradeType === "buy"
+                    ? "bg-emerald-500 hover:bg-emerald-600 text-white cursor-pointer"
+                    : "bg-red-500 hover:bg-red-600 text-white cursor-pointer"
+                  : "bg-muted border border-border text-muted-foreground cursor-not-allowed"
+              }`}
+            >
+              {parseFloat(sharesInput) <= 0
+                ? "Enter Amount"
+                : !isBalanceSufficient
+                ? "Insufficient Balance"
+                : `Confirm ${tradeType === "buy" ? "Buy" : "Sell"} ${selectedSymbol}`}
+            </button>
+          )}
+        </div>
+      </MobileTradeBottomSheet>
     </div>
   );
 };

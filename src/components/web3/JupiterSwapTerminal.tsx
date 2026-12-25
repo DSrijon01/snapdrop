@@ -147,12 +147,13 @@ export const JupiterSwapTerminal: React.FC = () => {
             <input
               id="input-from-amount"
               type="number"
+              inputMode="decimal"
               step="any"
               min="0"
               value={fromAmount}
               onChange={(e) => setFromAmount(e.target.value)}
               placeholder="0.0"
-              className="w-full bg-transparent text-2xl md:text-3xl font-black font-display text-foreground outline-none placeholder:text-muted-foreground/40"
+              className="w-full min-w-0 bg-transparent text-2xl md:text-3xl font-black font-display text-foreground outline-none placeholder:text-muted-foreground/40"
             />
 
             {/* Token Selector */}
@@ -166,7 +167,7 @@ export const JupiterSwapTerminal: React.FC = () => {
                   else setFromToken(sel);
                 }
               }}
-              className="bg-card border border-border rounded-xl px-3 py-2 text-sm font-bold font-display text-foreground cursor-pointer outline-none hover:border-primary/50"
+              className="bg-card border border-border rounded-xl px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-bold font-display text-foreground cursor-pointer outline-none hover:border-primary/50 max-w-[132px] sm:max-w-none shrink-0"
             >
               {POPULAR_TOKENS.map((t) => (
                 <option key={t.symbol} value={t.symbol} className="bg-card text-foreground">
@@ -211,7 +212,7 @@ export const JupiterSwapTerminal: React.FC = () => {
               readOnly
               value={outputAmountFormatted || (isFetchingQuote ? "..." : "0.0")}
               placeholder="0.0"
-              className="w-full bg-transparent text-2xl md:text-3xl font-black font-display text-foreground outline-none"
+              className="w-full min-w-0 bg-transparent text-2xl md:text-3xl font-black font-display text-foreground outline-none"
             />
 
             {/* Token Selector */}
@@ -225,7 +226,7 @@ export const JupiterSwapTerminal: React.FC = () => {
                   else setToToken(sel);
                 }
               }}
-              className="bg-card border border-border rounded-xl px-3 py-2 text-sm font-bold font-display text-foreground cursor-pointer outline-none hover:border-primary/50"
+              className="bg-card border border-border rounded-xl px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-bold font-display text-foreground cursor-pointer outline-none hover:border-primary/50 max-w-[132px] sm:max-w-none shrink-0"
             >
               {POPULAR_TOKENS.map((t) => (
                 <option key={t.symbol} value={t.symbol} className="bg-card text-foreground">

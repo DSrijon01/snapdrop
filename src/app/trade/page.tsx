@@ -50,114 +50,154 @@ export default function TradePage() {
   };
 
   return (
-    <div className="flex flex-col items-center min-h-[80vh] px-3 sm:px-4 py-6 sm:py-8 relative">
-      {/* Background Glows */}
-      <div className="absolute top-0 right-0 w-72 h-72 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-0 left-0 w-72 h-72 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
+    <div className="flex flex-col items-center min-h-[80vh] px-3 sm:px-4 pt-3 pb-28 lg:py-8 relative">
+      {/* Background Glows (desktop only to keep mobile crisp & distraction-free) */}
+      <div className="hidden md:block absolute top-0 right-0 w-72 h-72 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="hidden md:block absolute bottom-0 left-0 w-72 h-72 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
 
-      <div className="w-full max-w-7xl flex flex-col gap-4 sm:gap-6 items-center relative z-10">
-        {/* Header Title */}
+      <div className="w-full max-w-7xl flex flex-col gap-3 sm:gap-5 items-center relative z-10">
+        {/* Desktop Header Title (hidden on mobile so asset price & chart sit immediately above the fold) */}
         <motion.div
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="text-center mb-1 mt-4 sm:mt-8"
+          className="hidden md:block text-center mb-1 mt-4"
         >
-          <h1 className="text-3xl sm:text-4xl md:text-5xl font-black font-display uppercase tracking-tight text-foreground">
+          <h1 className="text-4xl md:text-5xl font-black font-display uppercase tracking-tight text-foreground">
             Street Sync <span className="text-primary">{t("trade.title")}</span>
           </h1>
-          <p className="text-muted-foreground text-[11px] sm:text-xs md:text-sm mt-2 sm:mt-3 max-w-2xl mx-auto uppercase tracking-widest font-mono border border-border bg-muted/40 py-1.5 sm:py-2 px-3 sm:px-4 rounded-full shadow-inner">
+          <p className="text-muted-foreground text-xs md:text-sm mt-3 max-w-2xl mx-auto uppercase tracking-widest font-mono border border-border bg-muted/40 py-2 px-4 rounded-full shadow-inner">
             Swap • Stocks • Options • Delivery Futures • Perpetual Swaps
           </p>
         </motion.div>
 
-        {/* Primary Trade Tabs: Swap Coins, Buy Stocks, Buy Options, Trade Futures, Trade Perps */}
-        <div className="flex border border-border bg-muted/30 rounded-2xl p-1 max-w-4xl w-full shadow-sm overflow-x-auto no-scrollbar">
-          <button
-            onClick={() => {
-              setActiveTab("swap");
-              setActiveSubOption("market");
-            }}
-            className={`flex-1 min-w-[110px] py-2 sm:py-2.5 px-2 text-xs sm:text-sm font-display font-black uppercase tracking-wider rounded-xl transition-all ${
-              activeTab === "swap"
-                ? "bg-primary text-primary-foreground shadow-md shadow-primary/20 scale-[1.01]"
-                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-            }`}
-          >
-            {t("trade.swapCoins")}
-          </button>
+        {/* Primary Trade Tabs: Clean pill tabs on mobile (Spot | Stocks | Perps | Futures | Options) + full desktop tabs */}
+        <div className="w-full max-w-4xl">
+          {/* Mobile sleek horizontal pill bar */}
+          <div className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 -mx-1 px-1">
+            {(
+              [
+                { id: "swap", label: "Spot", defaultSub: "market" },
+                { id: "stocks", label: "Stocks", defaultSub: "market" },
+                { id: "perps", label: "Perps", defaultSub: "market" },
+                { id: "futures", label: "Futures", defaultSub: "all" },
+                { id: "options", label: "Options", defaultSub: "calls" },
+              ] as const
+            ).map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(tab.id);
+                    setActiveSubOption(tab.defaultSub);
+                  }}
+                  className={`flex-1 min-w-[68px] py-2 px-3 rounded-full text-xs font-display font-bold tracking-tight transition-all shrink-0 touch-manipulation active:scale-95 cursor-pointer ${
+                    isActive
+                      ? "bg-primary text-primary-foreground shadow-sm shadow-primary/25"
+                      : "text-muted-foreground hover:text-foreground bg-muted/40 border border-border/60"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
 
-          <button
-            onClick={() => {
-              setActiveTab("stocks");
-              setActiveSubOption("market");
-            }}
-            className={`flex-1 min-w-[110px] py-2 sm:py-2.5 px-2 text-xs sm:text-sm font-display font-black uppercase tracking-wider rounded-xl transition-all ${
-              activeTab === "stocks"
-                ? "bg-primary text-primary-foreground shadow-md shadow-primary/20 scale-[1.01]"
-                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-            }`}
-          >
-            Buy Stocks
-          </button>
+          {/* Desktop / Tablet full tab bar */}
+          <div className="hidden md:flex border border-border bg-muted/30 rounded-2xl p-1 w-full shadow-sm overflow-x-auto no-scrollbar">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("swap");
+                setActiveSubOption("market");
+              }}
+              className={`flex-1 min-w-[110px] py-2.5 px-2 text-sm font-display font-black uppercase tracking-wider rounded-xl transition-all cursor-pointer ${
+                activeTab === "swap"
+                  ? "bg-primary text-primary-foreground shadow-md shadow-primary/20 scale-[1.01]"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+              }`}
+            >
+              {t("trade.swapCoins")}
+            </button>
 
-          <button
-            onClick={() => {
-              setActiveTab("options");
-              setActiveSubOption("calls");
-            }}
-            className={`flex-1 min-w-[120px] py-2 sm:py-2.5 px-2 text-xs sm:text-sm font-display font-black uppercase tracking-wider rounded-xl transition-all relative flex items-center justify-center gap-1 ${
-              activeTab === "options"
-                ? "bg-primary text-primary-foreground shadow-md shadow-primary/20 scale-[1.01]"
-                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-            }`}
-          >
-            <span>Buy Options</span>
-            <span className="hidden sm:inline-flex items-center text-[9px] font-mono px-1 py-0.2 rounded bg-amber-500 text-black font-black uppercase leading-none">
-              HOT
-            </span>
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("stocks");
+                setActiveSubOption("market");
+              }}
+              className={`flex-1 min-w-[110px] py-2.5 px-2 text-sm font-display font-black uppercase tracking-wider rounded-xl transition-all cursor-pointer ${
+                activeTab === "stocks"
+                  ? "bg-primary text-primary-foreground shadow-md shadow-primary/20 scale-[1.01]"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+              }`}
+            >
+              Buy Stocks
+            </button>
 
-          <button
-            onClick={() => {
-              setActiveTab("futures");
-              setActiveSubOption("all");
-            }}
-            className={`flex-1 min-w-[135px] py-2 sm:py-2.5 px-2 text-xs sm:text-sm font-display font-black uppercase tracking-wider rounded-xl transition-all relative flex items-center justify-center gap-1.5 ${
-              activeTab === "futures"
-                ? "bg-primary text-primary-foreground shadow-md shadow-primary/20 scale-[1.01]"
-                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-            }`}
-          >
-            <span>Trade Futures</span>
-            <span className="hidden sm:inline-flex items-center text-[8px] font-mono px-1 py-0.2 rounded bg-purple-500/30 text-purple-200 border border-purple-400/40 font-black uppercase leading-none">
-              EXPERIMENTAL
-            </span>
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("options");
+                setActiveSubOption("calls");
+              }}
+              className={`flex-1 min-w-[120px] py-2.5 px-2 text-sm font-display font-black uppercase tracking-wider rounded-xl transition-all relative flex items-center justify-center gap-1 cursor-pointer ${
+                activeTab === "options"
+                  ? "bg-primary text-primary-foreground shadow-md shadow-primary/20 scale-[1.01]"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+              }`}
+            >
+              <span>Buy Options</span>
+              <span className="inline-flex items-center text-[9px] font-mono px-1 py-0.5 rounded bg-amber-500 text-black font-black uppercase leading-none">
+                HOT
+              </span>
+            </button>
 
-          <button
-            onClick={() => {
-              setActiveTab("perps");
-              setActiveSubOption("market");
-            }}
-            className={`flex-1 min-w-[130px] py-2 sm:py-2.5 px-2 text-xs sm:text-sm font-display font-black uppercase tracking-wider rounded-xl transition-all relative flex items-center justify-center gap-1.5 ${
-              activeTab === "perps"
-                ? "bg-primary text-primary-foreground shadow-md shadow-primary/20 scale-[1.01]"
-                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-            }`}
-          >
-            <span>Trade Perps</span>
-            <span className="hidden sm:inline-flex items-center text-[8px] font-mono px-1 py-0.2 rounded bg-purple-500/30 text-purple-200 border border-purple-400/40 font-black uppercase leading-none">
-              EXPERIMENTAL
-            </span>
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("futures");
+                setActiveSubOption("all");
+              }}
+              className={`flex-1 min-w-[135px] py-2.5 px-2 text-sm font-display font-black uppercase tracking-wider rounded-xl transition-all relative flex items-center justify-center gap-1.5 cursor-pointer ${
+                activeTab === "futures"
+                  ? "bg-primary text-primary-foreground shadow-md shadow-primary/20 scale-[1.01]"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+              }`}
+            >
+              <span>Trade Futures</span>
+              <span className="inline-flex items-center text-[8px] font-mono px-1 py-0.5 rounded bg-purple-500/30 text-purple-200 border border-purple-400/40 font-black uppercase leading-none">
+                EXPERIMENTAL
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("perps");
+                setActiveSubOption("market");
+              }}
+              className={`flex-1 min-w-[130px] py-2.5 px-2 text-sm font-display font-black uppercase tracking-wider rounded-xl transition-all relative flex items-center justify-center gap-1.5 cursor-pointer ${
+                activeTab === "perps"
+                  ? "bg-primary text-primary-foreground shadow-md shadow-primary/20 scale-[1.01]"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+              }`}
+            >
+              <span>Trade Perps</span>
+              <span className="inline-flex items-center text-[8px] font-mono px-1 py-0.5 rounded bg-purple-500/30 text-purple-200 border border-purple-400/40 font-black uppercase leading-none">
+                EXPERIMENTAL
+              </span>
+            </button>
+          </div>
         </div>
 
-        {/* ================= EXPERIMENTAL STAGE FEATURE NOTICE ================= */}
+        {/* ================= EXPERIMENTAL STAGE FEATURE NOTICE (Desktop only) ================= */}
         {(activeTab === "futures" || activeTab === "perps") && (
           <motion.div
             initial={{ opacity: 0, y: -5 }}
             animate={{ opacity: 1, y: 0 }}
-            className="w-full max-w-2xl px-3 py-2 rounded-xl bg-purple-500/10 border border-purple-500/25 flex items-center justify-between text-xs font-mono"
+            className="hidden md:flex w-full max-w-2xl px-3 py-2 rounded-xl bg-purple-500/10 border border-purple-500/25 items-center justify-between text-xs font-mono"
           >
             <div className="flex items-center gap-2 text-purple-300">
               <span className="px-1.5 py-0.5 rounded bg-purple-600 text-white text-[9px] font-black uppercase tracking-wider">
@@ -167,7 +207,7 @@ export default function TradePage() {
                 {activeTab === "futures" ? "Delivery Futures" : "Perpetual Swaps"} • Experimental Stage Feature on Solana Devnet
               </span>
             </div>
-            <span className="hidden sm:inline-block text-[10px] text-purple-400 font-bold uppercase">
+            <span className="text-[10px] text-purple-400 font-bold uppercase">
               Pyth Realtime
             </span>
           </motion.div>
@@ -178,7 +218,9 @@ export default function TradePage() {
           initial={{ opacity: 0, scale: 0.98 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.2 }}
-          className="w-full max-w-2xl flex items-center justify-between gap-1 sm:gap-2 p-1.5 sm:p-2 rounded-2xl bg-secondary/30 border border-border shadow-xs overflow-x-auto no-scrollbar"
+          className={`${
+            activeTab === "swap" ? "flex" : "hidden md:flex"
+          } w-full max-w-2xl items-center justify-between gap-1 sm:gap-2 p-1.5 sm:p-2 rounded-2xl bg-secondary/30 border border-border shadow-xs overflow-x-auto no-scrollbar`}
         >
           {activeTab === "swap" && (
             <>
@@ -442,7 +484,7 @@ export default function TradePage() {
         </motion.div>
 
         {/* Active Trading Terminal View Container */}
-        <div className="w-full flex justify-center min-h-[500px] mt-2">
+        <div className="w-full flex justify-center min-h-[420px] md:mt-2">
           <AnimatePresence mode="wait">
             {activeTab === "swap" && (
               <motion.div
