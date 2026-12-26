@@ -19,10 +19,16 @@ export function Footer() {
             <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
             <span className="uppercase tracking-widest text-[9px]">{t("footer.live")}</span>
         </div>
-        <Link href="#" className="hover:text-foreground transition-colors">
+        <Link href="/about" className="hover:text-foreground transition-colors">
+          About
+        </Link>
+        <Link href="/faq" className="hover:text-foreground transition-colors">
+          FAQ
+        </Link>
+        <Link href="/terms" className="hover:text-foreground transition-colors">
           {t("footer.terms")}
         </Link>
-        <Link href="#" className="hover:text-foreground transition-colors">
+        <Link href="/privacy" className="hover:text-foreground transition-colors">
           {t("footer.privacy")}
         </Link>
         
@@ -30,7 +36,7 @@ export function Footer() {
           <a
             href="https://discord.gg/gTz6DDmFq"
             target="_blank"
-            rel="noopener noreferrer"
+            rel="me noopener noreferrer"
             className="hover:text-foreground transition-colors"
             aria-label="Discord"
             title="Join Street Sync Discord"
@@ -40,7 +46,7 @@ export function Footer() {
           <a
             href="https://t.me/streetsync"
             target="_blank"
-            rel="noopener noreferrer"
+            rel="me noopener noreferrer"
             className="hover:text-foreground transition-colors"
             aria-label="Telegram"
             title="Join Street Sync Telegram"
@@ -50,7 +56,7 @@ export function Footer() {
           <a
             href="https://x.com/streetsyncss"
             target="_blank"
-            rel="noopener noreferrer"
+            rel="me noopener noreferrer"
             className="hover:text-foreground transition-colors"
             aria-label="X (Twitter)"
             title="Follow Street Sync on 𝕏"

@@ -558,12 +558,20 @@ export function MobileNavDock() {
                     </a>
                   </div>
 
-                  <div className="flex items-center justify-center gap-4 text-[10px] font-mono text-muted-foreground/80 pb-2">
-                    <Link href="#" className="hover:text-foreground transition-colors">
+                  <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] font-mono text-muted-foreground/80 pb-2">
+                    <Link href="/about" onClick={() => setIsMenuOpen(false)} className="hover:text-foreground transition-colors">
+                      About
+                    </Link>
+                    <span>•</span>
+                    <Link href="/faq" onClick={() => setIsMenuOpen(false)} className="hover:text-foreground transition-colors">
+                      FAQ
+                    </Link>
+                    <span>•</span>
+                    <Link href="/terms" onClick={() => setIsMenuOpen(false)} className="hover:text-foreground transition-colors">
                       {t("footer.terms")}
                     </Link>
                     <span>•</span>
-                    <Link href="#" className="hover:text-foreground transition-colors">
+                    <Link href="/privacy" onClick={() => setIsMenuOpen(false)} className="hover:text-foreground transition-colors">
                       {t("footer.privacy")}
                     </Link>
                     <span>•</span>

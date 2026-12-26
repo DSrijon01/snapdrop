@@ -1,3 +1,60 @@
+# Street Sync — Robots Exclusion Policy
+# https://streetsync-ss.com
+
+User-agent: Googlebot
+Allow: /
+Disallow: /callback
+Disallow: /one-click-launch
+Disallow: /api/
+
+User-agent: Bingbot
+Allow: /
+Disallow: /callback
+Disallow: /one-click-launch
+Disallow: /api/
+
+User-agent: Yandex
+Allow: /
+Disallow: /callback
+Disallow: /one-click-launch
+Disallow: /api/
+
+User-agent: Baiduspider
+Allow: /
+Disallow: /callback
+Disallow: /one-click-launch
+Disallow: /api/
+
+User-agent: Yeti
+Allow: /
+Disallow: /callback
+Disallow: /one-click-launch
+Disallow: /api/
+
+User-agent: DuckDuckBot
+Allow: /
+Disallow: /callback
+Disallow: /one-click-launch
+Disallow: /api/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /callback
+Disallow: /one-click-launch
+Disallow: /api/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /callback
+Disallow: /one-click-launch
+Disallow: /api/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /callback
+Disallow: /one-click-launch
+Disallow: /api/
+
 User-agent: Twitterbot
 Allow: /
 
@@ -6,3 +63,8 @@ Allow: /
 
 User-agent: *
 Allow: /
+Disallow: /callback
+Disallow: /one-click-launch
+Disallow: /api/
+
+Sitemap: https://streetsync-ss.com/sitemap.xml

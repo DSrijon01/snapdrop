@@ -1,0 +1,30 @@
+# Street Sync
+
+> Street Sync (https://streetsync-ss.com) is a non-custodial, Solana-native Web3 super app uniting everyday crypto trading, tokenized stocks, derivatives, native SOL staking, crypto- and stock-backed Pro borrowing, live market intelligence, prediction markets, and digital collectibles.
+
+## Public Overview & Trust Resources
+
+- [About Street Sync](https://streetsync-ss.com/about): Platform overview, non-custodial architecture, supported Solana wallets, and module catalog.
+- [Frequently Asked Questions](https://streetsync-ss.com/faq): Answers on wallet-gated access, security, trading, staking, borrowing, and global currency support.
+- [Privacy Policy](https://streetsync-ss.com/privacy): How Street Sync handles public wallet addresses, local preferences, and third-party RPC/market data APIs.
+- [Terms of Service](https://streetsync-ss.com/terms): Non-custodial software terms, Solana Devnet disclosures, and financial risk notices.
+
+## Core Application Modules (Wallet-Gated on Solana)
+
+- [NFT Vault & Collectibles Hub](https://streetsync-ss.com/): Curated digital collectible drops, on-chain minting, and portfolio stream.
+- [Trade Terminal](https://streetsync-ss.com/trade): Token swaps, tokenized stocks, options, delivery futures, and perpetual swaps on desktop and mobile.
+- [Market Data](https://streetsync-ss.com/market-data): Real-time crypto and tokenized securities charts, watchlists, and multi-currency conversion.
+- [Market News](https://streetsync-ss.com/market-news): Hourly updated crypto, Solana, and global financial market news feeds.
+- [SS Staking & Pro Banking](https://streetsync-ss.com/snbl): Native SOL delegation staking and [SNBL Pro](https://streetsync-ss.com/snbl/snbl-pro) crypto- and stock-backed borrowing with USDSS and preferred currencies.
+- [E-Plays Prediction Markets](https://streetsync-ss.com/e-plays): Interactive on-chain prediction markets on Solana.
+- [SS Terminal (OpenClaw)](https://streetsync-ss.com/openclaw): Autonomous AI trading assistant and execution terminal.
+- [SS Scan](https://streetsync-ss.com/ss-scan): On-chain Solana wallet, token, and transaction explorer.
+- [Sessions & Leaderboard](https://streetsync-ss.com/sessions): Community research feed and [Streak Leaderboard](https://streetsync-ss.com/leaderboard).
+
+## Official Channels
+
+- Website: https://streetsync-ss.com
+- X (Twitter): https://x.com/streetsyncss
+- Discord: https://discord.gg/gTz6DDmFq
+- Telegram: https://t.me/streetsync
+- Sitemap: https://streetsync-ss.com/sitemap.xml

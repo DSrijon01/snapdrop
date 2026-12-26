@@ -17,6 +17,13 @@ import { PWARegister } from "@/components/global/pwa/PWARegister";
 import { InstallPromptModal } from "@/components/global/pwa/InstallPromptModal";
 import { WalletActivityTracker } from "@/components/global/wallet/WalletActivityTracker";
 import { InsufficientBalanceModal } from "@/components/global/wallet/InsufficientBalanceModal";
+import { JsonLd } from "@/components/global/seo/JsonLd";
+import { RouteBreadcrumbJsonLd } from "@/components/global/seo/RouteBreadcrumbJsonLd";
+import {
+  getOrganizationJsonLd,
+  getSoftwareApplicationJsonLd,
+  getWebSiteJsonLd,
+} from "@/lib/seo/metadata";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -48,12 +55,29 @@ export const metadata: Metadata = {
     default: "Street Sync | Solana Native Super App",
     template: "%s | Street Sync",
   },
-  description: "Solana Native Super App For Everyday Crypto: Real-Time Market Intelligence, High-Throughput Trading, and Digital Collectibles.",
+  description: "Solana Native Super App For Everyday Crypto: Real-Time Market Intelligence, High-Throughput Trading, Tokenized Stocks, Staking, Borrowing, and Digital Collectibles.",
+  alternates: {
+    canonical: "https://streetsync-ss.com",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
   keywords: [
     "Solana",
     "Super App",
     "Crypto",
     "Trading",
+    "Tokenized Stocks",
+    "Crypto Borrowing",
+    "SOL Staking",
     "NFTs",
     "StreetSync",
     "Market Data",
@@ -117,6 +141,13 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="apple-mobile-web-app-title" content="Street Sync" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        <JsonLd
+          data={[
+            getOrganizationJsonLd(),
+            getWebSiteJsonLd(),
+            getSoftwareApplicationJsonLd(),
+          ]}
+        />
         <script
           dangerouslySetInnerHTML={{
             __html: `
@@ -259,6 +290,7 @@ export default function RootLayout({
                   <div className="flex flex-1 overflow-hidden relative">
                     <Sidebar />
                     <main className="flex-1 overflow-y-auto relative w-full pb-20 md:pb-0">
+                      <RouteBreadcrumbJsonLd />
                       <WalletGate>
                         {children}
                       </WalletGate>

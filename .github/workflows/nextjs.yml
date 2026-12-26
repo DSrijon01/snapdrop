@@ -108,3 +108,30 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Notify IndexNow (Bing, DuckDuckGo, Yahoo, Yandex, Naver)
+        continue-on-error: true
+        run: |
+          curl -sS -o /dev/null -w "IndexNow HTTP %{http_code}\n" -X POST "https://api.indexnow.org/indexnow" \
+            -H "Content-Type: application/json; charset=utf-8" \
+            -d '{
+              "host": "streetsync-ss.com",
+              "key": "c8e4b9a1f2d74308b5e6a9c3d1f0742e",
+              "keyLocation": "https://streetsync-ss.com/c8e4b9a1f2d74308b5e6a9c3d1f0742e.txt",
+              "urlList": [
+                "https://streetsync-ss.com/",
+                "https://streetsync-ss.com/about",
+                "https://streetsync-ss.com/faq",
+                "https://streetsync-ss.com/privacy",
+                "https://streetsync-ss.com/terms",
+                "https://streetsync-ss.com/trade",
+                "https://streetsync-ss.com/market-data",
+                "https://streetsync-ss.com/market-news",
+                "https://streetsync-ss.com/snbl",
+                "https://streetsync-ss.com/snbl/snbl-pro",
+                "https://streetsync-ss.com/e-plays",
+                "https://streetsync-ss.com/openclaw",
+                "https://streetsync-ss.com/ss-scan",
+                "https://streetsync-ss.com/sessions",
+                "https://streetsync-ss.com/leaderboard"
+              ]
+            }'

@@ -2,6 +2,8 @@
 
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useState, useEffect, useRef } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { ClientWalletMultiButton as WalletMultiButton } from "@/components/global/wallet/ClientWalletMultiButton";
 import { getStoredPhantomSession } from "@/lib/wallet/phantomDeeplink";
@@ -13,6 +15,10 @@ import {
 import { useLanguage } from "@/context/LanguageContext";
 import { TranslationKey } from "@/lib/i18n/translations";
 
+// Static legal/trust pages remain readable before connecting a wallet;
+// ALL application routes stay strictly behind WalletGate.
+const PUBLIC_TRUST_PATHS = new Set(["/about", "/faq", "/privacy", "/terms"]);
+
 const BOT_ITEMS: Array<{ key: TranslationKey; seed: string }> = [
   { key: "gate.word.trade", seed: "CyberBot" },
   { key: "gate.word.predict", seed: "StreetSync" },
@@ -22,6 +28,7 @@ const BOT_ITEMS: Array<{ key: TranslationKey; seed: string }> = [
 ];
 
 export function WalletGate({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const { connected } = useWallet();
   const { t } = useLanguage();
   const [hasMobileSession, setHasMobileSession] = useState(false);
@@ -94,7 +101,8 @@ export function WalletGate({ children }: { children: React.ReactNode }) {
     setItemIndex((prev) => (prev + 1) % BOT_ITEMS.length);
   };
 
-  if (isUserConnected) {
+  const normalizedPath = pathname ? pathname.replace(/\/+$/, "") || "/" : "/";
+  if (isUserConnected || PUBLIC_TRUST_PATHS.has(normalizedPath)) {
     return <>{children}</>;
   }
 
@@ -244,6 +252,50 @@ export function WalletGate({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </div>
+
+      {/* Subtle Mobile-Visible Trust & Official Links Strip (Crawlable & Accessible Pre-Login) */}
+      <nav
+        aria-label="Street Sync information and legal links"
+        className="mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[11px] font-medium text-muted-foreground"
+      >
+        <Link href="/about" className="hover:text-foreground transition-colors">
+          About
+        </Link>
+        <Link href="/faq" className="hover:text-foreground transition-colors">
+          FAQ
+        </Link>
+        <Link href="/terms" className="hover:text-foreground transition-colors">
+          {t("footer.terms")}
+        </Link>
+        <Link href="/privacy" className="hover:text-foreground transition-colors">
+          {t("footer.privacy")}
+        </Link>
+        <span className="opacity-30 hidden sm:inline">•</span>
+        <a
+          href="https://x.com/streetsyncss"
+          target="_blank"
+          rel="me noopener noreferrer"
+          className="hover:text-foreground transition-colors"
+        >
+          X
+        </a>
+        <a
+          href="https://discord.gg/gTz6DDmFq"
+          target="_blank"
+          rel="me noopener noreferrer"
+          className="hover:text-foreground transition-colors"
+        >
+          Discord
+        </a>
+        <a
+          href="https://t.me/streetsync"
+          target="_blank"
+          rel="me noopener noreferrer"
+          className="hover:text-foreground transition-colors"
+        >
+          Telegram
+        </a>
+      </nav>
     </div>
   );
 }
